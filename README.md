@@ -19,7 +19,7 @@ The Manager is meant to be downloaded and opened locally in Chrome or Edge (its 
 
 ## Versions
 
-- Inventory Manager **v1.16.0**
+- Inventory Manager **v1.17.0**
 - Label Scanner **v1.3.1**
 
 Each file carries its own changelog in the comment at the top of the source.
@@ -51,6 +51,8 @@ Data/
 ```
 
 The Manager shows one Data folder bar at the top of every tab: connection state, what the browser will ask, and a folder map with what goes where. Select the folder named `Data` itself, not one of its subfolders. "Create missing folders" builds the month folders after the one-time permission to save.
+
+When the Manager is opened from disk (downloaded file), `Data` lives next to the HTML file. The bar shows the folder the file was opened from and copies that path when "Connect folder" is clicked; paste it in the address bar of the browser's folder window and select that folder. The Manager checks it (folder name and the HTML file inside it), uses `Data` inside it and creates `Data` and the month folders when they do not exist. Browsers do not let a page turn a path into access, so the folder has to be selected once. A folder remembered from another copy of the file is flagged as not confirmed instead of being used silently.
 
 ## Scanner v2 (trial)
 

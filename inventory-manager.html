@@ -2,13 +2,27 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.16.0
+  APP VERSION: 1.17.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.17.0 (2026-12-01) - The Data folder lives next to this file. When the page is opened from
+                        disk it shows the folder it was opened from and copies that path when
+                        "Connect folder" is clicked, ready to paste in the address bar of
+                        Chrome's window. The selected folder is checked (folder name and this
+                        file inside it): when it is the folder of this file, everything goes
+                        into Data inside it; Data and the month folders are created when they
+                        do not exist (count folders already sitting loose next to the file
+                        are used as they are). A folder remembered from another session or
+                        from a copy of this file kept elsewhere is no longer shown as a plain
+                        "connected": the bar says it is not confirmed for this file, and
+                        creating folders in it asks first. "Keep this folder" accepts a folder
+                        that is somewhere else on purpose. Chrome does not let a page turn a
+                        path into access, so selecting the folder once remains necessary.
+                        Opened from a web address, nothing changes. No data or file format change.
   v1.16.0 (2026-11-27) - New look, same functions. A sidebar replaces the row of ten tabs and
                         groups the sections by job: Monthly count (Months, Boxes, Assets,
                         Import, Reconcile), Disposal, Planning (Restock, Headcount, Cost
@@ -428,6 +442,7 @@
   .dfbar.ok .dftitle::before{background:var(--ok)}
   .dfbar.warn .dftitle::before{background:#D98200}
   .dfbar.flash{box-shadow:0 0 0 3px var(--orange)}
+  .dfpathc{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:var(--surface2);color:var(--ink);padding:1px 6px;border-radius:5px;word-break:break-all}
   .folder .ficon{color:var(--muted);line-height:0}
   .folder.activefolder{border:2px solid var(--orange)}
   .recsum-row.active{outline:1px solid var(--orange)}
@@ -444,7 +459,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.16.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.17.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <div class="navgrp">Monthly count</div>
     <button class="active" data-tab="months">Months</button>
@@ -475,7 +490,10 @@
       </div>
       <div class="row">
         <button class="btn small" id="btnDfGrant" style="display:none">Grant access</button>
+        <button class="btn small" id="btnDfHomeCreate" style="display:none">Create the Data folder here</button>
         <button class="btn small" id="btnDfConnect">Connect Data folder</button>
+        <button class="btn small ghost" id="btnDfKeep" style="display:none">Keep this folder</button>
+        <button class="btn small ghost" id="btnDfCopy" style="display:none">Copy path</button>
         <button class="btn small ghost" id="btnDfWrite" style="display:none">Allow saving</button>
         <button class="btn small ghost" id="btnDfMap" style="display:none">Folder map</button>
       </div>
@@ -996,7 +1014,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.16.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.17.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -3537,7 +3555,12 @@ ccInitCountry();
 
 /* ================= data folder: ONE connection shared by every tab =================
    ccDirHandle is the handle of the folder named Data. Reading needs the "view" permission,
-   creating month folders and saving reports needs the "edit" one (asked once, on demand). */
+   creating month folders and saving reports needs the "edit" one (asked once, on demand).
+   v1.17.0: opened from disk, the page knows the folder it lives in (DF_HOME, text only). The
+   user still selects that folder once in Chrome's window; the page then checks it and uses
+   Data inside it. Chrome's memory of the connected folder is shared by every HTML opened from
+   disk, so the path it was confirmed for is stored next to it (DF_HOME_KEY) and compared on
+   every start: a folder remembered from another copy of this file is flagged, not trusted. */
 const DF_KNOWN = ['PhysicalCount','ServiceNow','Disposal','Tasks','Hardware','Value','Values'];
 const DF_WRITE_KEY = KEY + '-dfwrite';      // saving was enabled before: "Grant access" then asks for it in one go
 let dfPerm = 'none';                        // none | prompt | read | readwrite
@@ -3545,6 +3568,66 @@ let dfNote = '';                            // warning shown under the bar (wron
 let dfMapOpen = false, dfMapMonth = null, dfMapToken = 0;
 const dfReady = () => dfPerm === 'read' || dfPerm === 'readwrite';
 const dfRootName = () => ccDirHandle ? ccDirHandle.name : 'Data';
+const DF_CORE = ['PhysicalCount','ServiceNow','Disposal'];
+const DF_HOME_KEY = KEY + '-dfhome';        // {dir, mode}: the folder of this file the connection was confirmed for
+const dfNorm = v => { v = String(v == null ? '' : v); try{ v = v.normalize('NFC'); }catch(e){} return v.toLowerCase(); };
+// folder a file:// address points into, as the operating system writes it. null for web addresses.
+function dfHomeFromUrl(href){
+  let u; try{ u = new URL(href); }catch(e){ return null; }
+  if (u.protocol !== 'file:') return null;
+  let p; try{ p = decodeURIComponent(u.pathname); }catch(e){ p = u.pathname; }
+  const i = p.lastIndexOf('/'); if (i < 0) return null;
+  const file = p.slice(i + 1), dir = p.slice(0, i);
+  if (!file) return null;
+  const drive = /^\/[A-Za-z]:/.test(dir);
+  let shown;
+  if (u.host) shown = '\\\\' + u.host + dir.replace(/\//g, '\\');          // file://server/share/folder
+  else if (drive) shown = dir.slice(1).replace(/\//g, '\\');               // /C:/Users/x -> C:\Users\x
+  else shown = dir || '/';
+  if (/^[A-Za-z]:$/.test(shown)) shown += '\\';
+  return {dir: shown, name: dir.split('/').filter(Boolean).pop() || '', file, sep: (u.host || drive) ? '\\' : '/'};
+}
+const DF_HOME = dfHomeFromUrl(location.href);
+let dfPlace = 'na';                         // na (web address or nothing connected) | here | kept | other
+let dfMode = '';                            // data (Data inside the folder of this file) | loose (count folders next to the file) | kept
+let dfPending = null;                       // folder of this file confirmed, Data not created yet (waiting for "Save changes")
+function dfSetPlace(p, mode){
+  dfPlace = p; dfMode = (p === 'here' || p === 'kept') ? (mode || p) : '';
+  try{
+    if (DF_HOME && dfMode) localStorage.setItem(DF_HOME_KEY, JSON.stringify({dir: dfNorm(DF_HOME.dir), mode: dfMode}));
+    else localStorage.removeItem(DF_HOME_KEY);
+  }catch(e){}
+}
+function dfReadPlace(){
+  dfPlace = 'na'; dfMode = '';
+  if (!DF_HOME || !ccDirHandle) return;
+  let v = null; try{ v = JSON.parse(localStorage.getItem(DF_HOME_KEY) || 'null'); }catch(e){}
+  if (v && v.dir === dfNorm(DF_HOME.dir)){ dfMode = v.mode === 'kept' ? 'kept' : v.mode === 'loose' ? 'loose' : 'data'; dfPlace = dfMode === 'kept' ? 'kept' : 'here'; }
+  else dfPlace = 'other';
+}
+const dfOther = () => !!(DF_HOME && ccDirHandle && !dfPending && dfPlace === 'other');
+const dfFullPath = () => (DF_HOME && dfPlace === 'here') ? DF_HOME.dir.replace(/[\\/]$/, '') + (dfMode === 'data' ? DF_HOME.sep + 'Data' : '') : dfRootName();
+// is this the folder the page was opened from? Chrome hides paths, so: same folder name and this file inside it
+async function dfIsHome(h){
+  if (!DF_HOME || !h || dfNorm(h.name) !== dfNorm(DF_HOME.name)) return false;
+  try{ await h.getFileHandle(DF_HOME.file); return true; }catch(e){ return false; }
+}
+function dfCopyHome(silent){
+  if (!DF_HOME) return Promise.resolve(false);
+  const t = DF_HOME.dir;
+  let done = false;
+  try{                                       // synchronous copy first: it is finished before Chrome's window opens
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    done = !!(document.execCommand && document.execCommand('copy'));
+    ta.remove();
+  }catch(e){ done = false; }
+  let p = Promise.resolve(done);
+  if (!done){ try{ if (navigator.clipboard && navigator.clipboard.writeText) p = navigator.clipboard.writeText(t).then(() => true, () => false); }catch(e){} }
+  if (!silent) p.then(ok => toast(ok ? 'Path copied: ' + t : 'Could not copy. Select the path in the bar and copy it by hand.', !ok, 5000));
+  return p;
+}
 
 async function dfQuery(){
   if (!ccDirHandle){ dfPerm = 'none'; return; }
@@ -3558,22 +3641,37 @@ function dfRender(){
   const bar = $('dfBar'); if (!bar) return;
   const sup = ccSupported(), name = dfRootName();
   let cls = '', title, hint;
+  const H = DF_HOME, other = dfOther();
+  const hp = H ? '<code class="dfpathc">' + esc(H.dir) + '</code>' : '';
+  const paste = H && H.sep === '\\' ? 'click the address bar, paste (Ctrl+V) and press Enter' : 'go to that folder (on a Mac: Cmd+Shift+G, paste, Enter)';
   if (!sup){
     title = 'Data folder: not available in this browser';
     hint = 'Connecting a folder needs Chrome or Edge on a computer. Every tab still works with its "Choose file" buttons.';
+  } else if (dfPending){
+    cls = 'warn';
+    title = 'Data folder: folder of this file confirmed · ' + dfPending.name + ' · Data not created yet';
+    hint = 'This is the folder this file was opened from: ' + hp + '. Click <b>Create the Data folder here</b>, then <b>Save changes</b> when Chrome asks. <b>Data</b> and the folders of ' + esc(state.current) + ' are created inside it.';
   } else if (!ccDirHandle){
     title = 'Data folder: not connected';
-    hint = 'One connection serves every tab. Click <b>Connect Data folder</b>, select the folder named <b>Data</b> (the one that contains PhysicalCount, ServiceNow and Disposal), click <b>Select Folder</b>, then <b>View files</b> when Chrome asks.';
+    hint = H
+      ? 'This file is in ' + hp + '. Click <b>Connect folder</b>: the path is copied for you. In the window Chrome opens, ' + paste + ', then click <b>Select Folder</b> and <b>View files</b>. Everything is kept in a <b>Data</b> folder next to this file; it is created when it does not exist.'
+      : 'One connection serves every tab. Click <b>Connect Data folder</b>, select the folder named <b>Data</b> (the one that contains PhysicalCount, ServiceNow and Disposal), click <b>Select Folder</b>, then <b>View files</b> when Chrome asks.';
   } else if (dfPerm === 'prompt'){
     cls = 'warn';
     title = 'Data folder: access paused · ' + name;
     hint = 'Chrome pauses folder access every time this page is reopened. Click <b>Grant access</b>, then <b>Allow</b> (choose "Allow on every visit" to stop being asked). There is no need to select the folder again.';
   } else {
     cls = 'ok';
-    title = 'Data folder: connected · ' + name + (dfPerm === 'readwrite' ? ' · can read and save' : ' · read only');
+    title = 'Data folder: connected · ' + dfFullPath() + (dfPerm === 'readwrite' ? ' · can read and save' : ' · read only');
     hint = dfPerm === 'readwrite'
       ? 'Files are read from this folder and disposal reports are saved into it. Open the <b>Folder map</b> to see what goes where.'
       : 'Files are read from this folder. Click <b>Allow saving</b> once (Chrome asks "Save changes?") so month folders can be created and reports saved into it.';
+    if (H && dfPlace === 'kept') hint += ' This file is in ' + hp + '; "' + esc(name) + '" is used because you chose to keep it.';
+  }
+  if (other){                                // remembered from another session or another copy of this file
+    cls = 'warn';
+    title = 'Data folder: ' + (dfPerm === 'prompt' ? 'access paused' : 'connected') + ' · ' + name + ' · not confirmed as the folder of this file';
+    hint = 'This file is in ' + hp + '. The connected folder was selected in another session, or from a copy of this file kept somewhere else, so files may be read and saved in another place. To use the folder of this file: click <b>Change folder</b> (the path is copied for you), ' + paste + ', then click <b>Select Folder</b>. If "' + esc(name) + '" is the folder you want, click <b>' + (dfPerm === 'prompt' ? 'Grant access' : 'Keep this folder') + '</b>.';
   }
   bar.className = 'dfbar' + (cls ? ' ' + cls : '');
   { // the same state, always in view at the foot of the sidebar
@@ -3582,6 +3680,8 @@ function dfRender(){
       sf.className = 'sidefolder' + (cls ? ' ' + cls : '');
       $('sideFolderT').textContent = ccDirHandle ? 'Data folder: ' + name : 'Data folder';
       $('sideFolderS').textContent = !sup ? 'not available in this browser'
+        : dfPending ? 'confirmed: Data not created yet'
+        : (other && dfReady()) ? 'connected · check the location'
         : dfReady() ? (dfPerm === 'readwrite' ? 'connected · can save' : 'connected · read only')
         : ccDirHandle ? 'access paused: click to grant' : 'not connected: click to connect';
     }
@@ -3591,11 +3691,14 @@ function dfRender(){
   const note = $('dfNote'); note.style.display = dfNote ? 'block' : 'none'; note.textContent = dfNote;
   const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
   show('btnDfConnect', sup);
-  $('btnDfConnect').textContent = ccDirHandle ? 'Change folder' : 'Connect Data folder';
-  $('btnDfConnect').classList.toggle('ghost', !!ccDirHandle);
-  show('btnDfGrant', sup && !!ccDirHandle && dfPerm === 'prompt');
-  show('btnDfWrite', dfPerm === 'read');
-  show('btnDfMap', dfReady());
+  $('btnDfConnect').textContent = (ccDirHandle || dfPending) ? 'Change folder' : (H ? 'Connect folder' : 'Connect Data folder');
+  $('btnDfConnect').classList.toggle('ghost', !!dfPending || (!!ccDirHandle && !(other && dfReady())));
+  show('btnDfGrant', sup && !!ccDirHandle && !dfPending && dfPerm === 'prompt');
+  show('btnDfWrite', !dfPending && dfPerm === 'read');
+  show('btnDfMap', !dfPending && dfReady());
+  show('btnDfHomeCreate', sup && !!dfPending);
+  show('btnDfKeep', sup && other && dfReady());
+  show('btnDfCopy', sup && !!H && (!ccDirHandle || other || !!dfPending));
   $('btnDfMap').textContent = dfMapOpen ? 'Hide folder map' : 'Folder map';
   $('dfMap').style.display = (dfMapOpen && dfReady()) ? 'block' : 'none';
   const mirror = !sup ? '' : dfReady() ? 'Data folder: connected (' + name + ')'
@@ -3618,28 +3721,82 @@ async function dfKnownIn(h){
 const dfLooksInner = name => /^\d{4}-\d{2}$/.test(name) || /^reports$/i.test(name) || DF_KNOWN.some(k => k.toLowerCase() === String(name).toLowerCase());
 async function dfConnect(){
   if (!ccSupported()) return toast('Folder connect needs Chrome or Edge on a computer', true);
+  if (DF_HOME) dfCopyHome(true);                                 // ready to paste in the address bar of Chrome's window
   let h;
   try{
     const opts = {id:'cc-data-folder', mode:'read'};
-    if (ccDirHandle) opts.startIn = ccDirHandle;                 // reopen the picker where the folder was last time
+    const start = dfPending || (dfPlace === 'other' ? null : ccDirHandle);
+    if (start) opts.startIn = start;                             // reopen the picker where the folder was last time
     try{ h = await window.showDirectoryPicker(opts); }
     catch(err){ if (err.name === 'AbortError' || !opts.startIn) throw err; h = await window.showDirectoryPicker({id:'cc-data-folder', mode:'read'}); }
   }catch(err){ if (err.name !== 'AbortError') toast('Could not connect: ' + err.message, true, 5000); return; }
+  if (DF_HOME && await dfIsHome(h)) return dfUseHome(h);         // the folder this file was opened from
   const found = await dfKnownIn(h);
   if (!found.length && dfLooksInner(h.name)){
     // a subfolder was picked: keep the previous connection, explain, let the user choose again
-    dfNote = 'You selected "' + h.name + '", which is a folder INSIDE the Data folder. Click the button again and select the Data folder itself: the one that contains PhysicalCount, ServiceNow and Disposal.';
+    dfNote = 'You selected "' + h.name + '", which is a folder INSIDE the Data folder. Click the button again and select ' + (DF_HOME ? 'the folder of this file: ' + DF_HOME.dir : 'the Data folder itself: the one that contains PhysicalCount, ServiceNow and Disposal.');
     dfRender(); dfFlash();
     return toast('"' + h.name + '" is a subfolder, not the Data folder', true, 5000);
   }
+  dfPending = null;
   ccDirHandle = h;
   try{ await ccIdbSet(CC_KEY, h); }catch(e){ /* remembering the handle is best-effort */ }
-  dfNote = found.length ? '' : '"' + h.name + '" has none of the expected folders yet (PhysicalCount, ServiceNow, Disposal). If this is the right place, click "Create missing folders" below; otherwise click "Change folder".';
+  dfSetPlace(DF_HOME ? 'other' : 'na');
+  if (DF_HOME){
+    dfNote = 'You selected "' + h.name + '". ' + (dfNorm(h.name) === dfNorm(DF_HOME.name)
+      ? 'The file ' + DF_HOME.file + ' was not found in it'
+      : 'This file is in a folder named "' + DF_HOME.name + '"') + ', so the page cannot confirm it as the folder of this file. Nothing was created in it.';
+  } else {
+    dfNote = found.length ? '' : '"' + h.name + '" has none of the expected folders yet (PhysicalCount, ServiceNow, Disposal). If this is the right place, click "Create missing folders" below; otherwise click "Change folder".';
+  }
   await dfQuery();
-  if (!found.length) dfMapOpen = true;
+  if (!found.length && !DF_HOME) dfMapOpen = true;
   dfRender();
+  if (DF_HOME) dfFlash();
   try{ await ccPopulateMonths(); }catch(e){}
   toast('Data folder connected: ' + h.name);
+}
+// h is the folder this file was opened from. Root of the data: Data inside it; the folder itself when the
+// count folders already sit loose next to the file; otherwise Data is created (needs "Save changes").
+async function dfUseHome(h){
+  let data = null, mode = 'data', created = false;
+  try{ data = await h.getDirectoryHandle('Data'); }catch(e){ data = null; }
+  const loose = (await dfKnownIn(h)).filter(n => DF_CORE.some(k => k.toLowerCase() === n.toLowerCase()));
+  const both = !!data && loose.length > 0;
+  if (!data && loose.length){ data = h; mode = 'loose'; }
+  if (!data){
+    let w = false;
+    try{ w = (await h.queryPermission({mode:'readwrite'})) === 'granted' || (await h.requestPermission({mode:'readwrite'})) === 'granted'; }catch(e){ w = false; }
+    if (!w){                                                     // Chrome wants a click of its own for "Save changes"
+      dfPending = h; ccDirHandle = null; dfPlace = 'na'; dfMode = ''; dfNote = '';
+      await dfQuery(); dfRender(); dfFlash();
+      return toast('Folder confirmed. One more click: "Create the Data folder here"', false, 6000);
+    }
+    try{ data = await h.getDirectoryHandle('Data', {create:true}); created = true; }
+    catch(e){ return toast('Could not create the Data folder: ' + e.message, true, 6000); }
+    try{ localStorage.setItem(DF_WRITE_KEY, '1'); }catch(e){}
+  }
+  dfPending = null;
+  ccDirHandle = data;
+  try{ await ccIdbSet(CC_KEY, data); }catch(e){ /* remembering the handle is best-effort */ }
+  dfSetPlace('here', mode);
+  dfNote = both ? 'Count folders were found both loose next to this file (' + loose.join(', ') + ') and inside Data. The page uses Data.' : '';
+  if (created){
+    try{ for (const g of dfMapDefs(state.current)){ if (g.key !== 'main') continue; for (const r of g.rows) await dfMakeDir(r.p); } }
+    catch(e){ dfNote = 'Data was created, but not every month folder: ' + e.message + '. Use "Create missing folders" in the folder map.'; }
+  }
+  await dfQuery();
+  if (created || !(await dfKnownIn(data)).length) dfMapOpen = true;
+  dfRender();
+  try{ await ccPopulateMonths(); }catch(e){}
+  toast(created ? 'Data folder created next to this file, with the folders of ' + state.current : 'Data folder connected: ' + dfFullPath(), false, 5000);
+}
+async function dfHomeCreate(){
+  const h = dfPending; if (!h) return;
+  let w = false;
+  try{ w = (await h.requestPermission({mode:'readwrite'})) === 'granted'; }catch(e){ w = false; }
+  if (!w) return toast('Saving was not allowed: Chrome needs "Save changes" to create the Data folder', true, 5000);
+  return dfUseHome(h);
 }
 async function dfGrant(){
   if (!ccDirHandle) return dfConnect();
@@ -3743,6 +3900,7 @@ async function dfRenderMap(){
 }
 async function dfCreateFolders(key){
   if (!ccDirHandle) return;
+  if (dfOther() && !confirm('Create the folders in "' + ccDirHandle.name + '"?\n\nThis folder is not confirmed as the folder of this file:\n' + DF_HOME.dir + '\n\nOK creates them in "' + ccDirHandle.name + '". Cancel changes nothing.')) return;
   if (!(await dfTryWrite())) return toast('Saving was not allowed: Chrome needs "Save changes" to create folders', true, 5000);
   const m = dfMapMonth || state.current; let made = 0;
   try{
@@ -3759,6 +3917,7 @@ async function dfCreateFolders(key){
 async function dfRestore(){
   if (ccSupported()){
     try{ const h = await ccIdbGet(CC_KEY); if (h) ccDirHandle = h; }catch(e){ /* nothing remembered */ }
+    dfReadPlace();                                               // was it confirmed for the folder this file is in now?
     await dfQuery();
   }
   dfRender();
@@ -3766,11 +3925,15 @@ async function dfRestore(){
 }
 $('btnDfConnect').onclick = dfConnect;
 $('sideFolder').onclick = () => {   // one click does the next sensible thing
-  if (!ccSupported()) return dfFlash();
+  if (!ccSupported() || dfPending) return dfFlash();
   if (!ccDirHandle) return dfConnect();
   if (dfPerm === 'prompt') return dfGrant();
+  if (dfOther()) return dfFlash();                               // the bar explains what to check
   dfMapOpen = true; dfRender(); dfFlash();
 };
+$('btnDfHomeCreate').onclick = dfHomeCreate;
+$('btnDfCopy').onclick = () => dfCopyHome(false);
+$('btnDfKeep').onclick = () => { if (!ccDirHandle) return; dfSetPlace('kept'); dfNote = ''; dfRender(); toast('Kept: ' + dfRootName()); };
 $('btnDfGrant').onclick = dfGrant;
 $('btnDfWrite').onclick = async () => { toast((await dfTryWrite()) ? 'Saving allowed: reports and folders go into ' + dfRootName() : 'Saving was not allowed', !(dfPerm === 'readwrite')); };
 $('btnDfMap').onclick = () => { dfMapOpen = !dfMapOpen; dfRender(); };
@@ -4181,7 +4344,8 @@ $('btnWipe').onclick = () => {
   localStorage.removeItem(KEY);
   try{ indexedDB.deleteDatabase(CC_DB); }catch(e){}   // drop the connected-folder handle
   try{ localStorage.removeItem(DF_WRITE_KEY); }catch(e){}
-  ccDirHandle = null; dfPerm = 'none'; dfNote = ''; dfMapOpen = false; dfRender();
+  try{ localStorage.removeItem(DF_HOME_KEY); }catch(e){}
+  ccDirHandle = null; dfPending = null; dfPlace = 'na'; dfMode = ''; dfPerm = 'none'; dfNote = ''; dfMapOpen = false; dfRender();
   state = load(); viewedMonth = null;
   renderAll(); toast('All data erased — clean slate');
 };
