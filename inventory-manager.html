@@ -2,13 +2,25 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.20.0
+  APP VERSION: 1.21.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.21.0 (2026-12-02) - Copy in batches and mark as Decommissioned (device list: Find a device /
+                        In stock). "Copy next N" copies the next N devices of the list that are
+                        not marked yet (N is typed, 100 at first; serials, asset tags or whole
+                        rows). The batch then waits, highlighted, with Mark as Decommissioned,
+                        Copy again and Discard: paste it in ServiceNow, then mark it, and those
+                        devices leave the queue. The bar always says how many are left and in
+                        how many batches. The mark is kept per serial (asset tag when a device
+                        has no serial) in the saved data and the backup, survives re-importing
+                        a box, and shows as a label on the row with its date; new Decom filter
+                        (to do / decommissioned), optional Decommissioned column, Undo last
+                        batch, and Mark / Remove mark for ticked rows. The mark is a note in
+                        this tool only: nothing is written to ServiceNow.
   v1.20.0 (2026-12-02) - Menu: "In stock" added above Disposal, with the number of devices that
                         are not in a disposal box. It opens the device list already filtered to
                         In stock (same page as Find a device, which keeps showing every device).
@@ -501,6 +513,12 @@
   .asbar.sel{background:var(--ink);border-color:var(--ink);color:#fff}
   .asbar.sel .btn.ghost{background:#fff}
   .asbar.sel .linkbtn{color:#fff;text-decoration:underline}
+  .asbatch{margin:0 0 10px;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:var(--card);font-size:14px}
+  .asbatch.pend{background:#FFF6E0;border-color:#D9A520}
+  .asbatch label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+  .asbatch input[type=number]{width:86px;padding:7px 8px;font-size:13px}
+  .asbatch select{padding:7px 8px;font-size:13px}
+  .astable tr.aspend td{background:#FFF6E0}
   .aswrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
   .astable{flex:999 1 420px;min-width:0;overflow-x:auto;padding:0}
   .astable .empty{margin:16px}
@@ -528,7 +546,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.20.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.21.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -679,6 +697,7 @@
         <label class="asf" id="asToWrap" style="display:none">To<input type="date" id="asTo"></label>
         <label class="asf">Brand<select id="asBrand"></select></label>
         <label class="asf">Asset tag<select id="asTag"><option value="">Any</option><option value="yes">On the label</option><option value="no">Missing</option></select></label>
+        <label class="asf">Decom<select id="asDecom"><option value="">Any</option><option value="todo">To do</option><option value="done">Decommissioned</option></select></label>
       </div>
       <div class="row" style="justify-content:space-between;margin-top:10px">
         <div class="row" id="asChips"></div>
@@ -688,12 +707,30 @@
         </div>
       </div>
     </div>
+    <div class="asbatch" id="asBatch">
+      <div class="row" id="asBatchIdle">
+        <b>Copy in batches</b>
+        <label>Devices per batch <input type="number" id="asBatchSize" min="1" max="5000" step="1" value="100"></label>
+        <label>Copy <select id="asBatchKind"><option value="serial">Serials</option><option value="asset">Asset tags</option><option value="rows">Rows for Excel</option></select></label>
+        <button class="btn small" id="btnAsBatchCopy">Copy next 100</button>
+        <span id="asBatchInfo" style="font-size:13px;color:var(--muted)"></span>
+        <button class="linkbtn" id="btnAsBatchUndo" style="display:none">Undo last batch</button>
+      </div>
+      <div class="row" id="asBatchPending" style="display:none">
+        <span id="asBatchPendingText" style="flex:1 1 320px"></span>
+        <button class="btn small" id="btnAsBatchMark">Mark as Decommissioned</button>
+        <button class="btn small ghost" id="btnAsBatchAgain">Copy again</button>
+        <button class="linkbtn" id="btnAsBatchDiscard">Discard</button>
+      </div>
+    </div>
     <div class="asbar" id="assetBar">
       <span id="assetBarText"></span>
       <span class="row">
         <button class="btn small ghost" id="btnAsCopySerial">Copy serials</button>
         <button class="btn small ghost" id="btnAsCopyTag">Copy asset tags</button>
         <button class="btn small ghost" id="btnAsCopyRows">Copy rows for Excel</button>
+        <button class="btn small ghost" id="btnAsSelMark" style="display:none">Mark as Decommissioned</button>
+        <button class="btn small ghost" id="btnAsSelUnmark" style="display:none">Remove mark</button>
         <button class="linkbtn" id="btnAsClearSel" style="display:none">Clear selection</button>
       </span>
     </div>
@@ -1111,7 +1148,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.20.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.21.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1918,7 +1955,8 @@ const AS_COLS = [
   {k:'status',    t:'Box status'},
   {k:'at',        t:'Scanned at'},
   {k:'by',        t:'Scanned by'},
-  {k:'assetCmdb', t:'Asset tag (ServiceNow)', mono:true}
+  {k:'assetCmdb', t:'Asset tag (ServiceNow)', mono:true},
+  {k:'decom',     t:'Decommissioned'}
 ];
 const AS_DEFAULT = ['serial','asset','model','warranty','box','location','at'];
 const AS_COLS_KEY = KEY + '-assetcols';
@@ -1932,7 +1970,22 @@ function asLoadCols(){
   return AS_DEFAULT.slice();
 }
 let asCols = asLoadCols();
-const asF = {kind:'', box:'', date:'', from:'', to:'', brand:'', tag:''};
+const asF = {kind:'', box:'', date:'', from:'', to:'', brand:'', tag:'', decom:''};
+/* Decommissioned marks: state.decom[key] = {at, batch}. The key is the serial (asset tag when a device has none), so the mark
+   follows the device through re-imports and months. It is a note of this tool: nothing is sent to ServiceNow. */
+const AS_BATCH_KEY = KEY + '-batch';
+const asBatch = {size:100, kind:'serial'};
+try{ const v = JSON.parse(localStorage.getItem(AS_BATCH_KEY) || 'null'); if (v){ if (+v.size >= 1) asBatch.size = Math.min(5000, Math.floor(+v.size)); if (['serial','asset','rows'].includes(v.kind)) asBatch.kind = v.kind; } }catch(e){}
+let asPending = null;                                 // batch copied and waiting for "Mark as Decommissioned": {keys, ids, kind, text, n, first, last}
+const asDecomKey = (serial, asset) => serial ? norm(serial) : (asset ? 'AT:' + norm(asset) : '');
+function asMark(keys, on){
+  if (!state.decom) state.decom = {};
+  keys = [...new Set(keys.filter(Boolean))];
+  if (on){ state.decomSeq = (state.decomSeq || 0) + 1; const at = new Date().toISOString(); keys.forEach(k => { state.decom[k] = {at, batch: state.decomSeq}; }); }
+  else keys.forEach(k => { delete state.decom[k]; });
+  save();
+  return keys.length;
+}
 let asSort = {k:'at', dir:-1};
 const asSel = new Set();
 let asShown = [], asColsOpen = false;
@@ -1949,7 +2002,8 @@ function assetRows(){
       const asset = String(s.assetTag || (assetOnly ? s.value : '') || '');
       const c = idx ? ((serial && idx.bySerial.get(norm(serial))) || (asset && idx.byAsset.get(norm(asset))) || null) : null;
       const wd = (c && dspParseDate(c.warranty)) || dspParseDate(s.warranty);
-      rows.push({id: id + '|' + s.value, serial, asset, model: c ? String(c.model || '') : '', brand: s.brand || (serial ? dspGuessBrand(serial) : ''),
+      const dkey = asDecomKey(serial, asset), dm = (dkey && state.decom) ? state.decom[dkey] : null;
+      rows.push({id: id + '|' + s.value, dkey, decom: dm ? dm.at : '', serial, asset, model: c ? String(c.model || '') : '', brand: s.brand || (serial ? dspGuessBrand(serial) : ''),
         part: String(s.part || ''), warranty: wd ? wd.toISOString().slice(0, 10) : String(s.warranty || ''), box: id, location: b.location || '',
         status: b.status || 'deleted', at: s.at || '', by: String(s.scannedBy || ''), assetCmdb: c ? String(c.asset || '') : '',
         carried: !!cur[id].carriedOver, disposal: !!b.disposal});
@@ -1968,6 +2022,7 @@ function asFiltered(all){
     if (asF.brand && r.brand !== asF.brand) return false;
     if (asF.tag === 'yes' && !r.asset) return false;
     if (asF.tag === 'no' && r.asset) return false;
+    if (asF.decom && (asF.decom === 'done') !== !!r.decom) return false;
     if (asF.date){
       const d = asDay(r.at);
       if (asF.date === 'today' && d !== today) return false;
@@ -1987,12 +2042,13 @@ function asSorted(rows){
 }
 function asText(r, k){
   if (k === 'at') return r.at ? new Date(r.at).toLocaleString() : '';
+  if (k === 'decom') return r.decom ? new Date(r.decom).toLocaleDateString() : '';
   if (k === 'brand') return AS_BRAND[r.brand] || r.brand || '';
   return String(r[k] == null ? '' : r[k]);
 }
 function asCell(r, c){
   const v = asText(r, c.k);
-  if (c.k === 'serial') return v ? '<b>' + esc(v) + '</b>' : '<span class="pill warn">missing</span>';
+  if (c.k === 'serial') return (v ? '<b>' + esc(v) + '</b>' : '<span class="pill warn">missing</span>') + (r.decom ? ' <span class="pill ok" title="Marked on ' + esc(new Date(r.decom).toLocaleString()) + '">Decommissioned</span>' : '');
   if (c.k === 'asset') return v ? esc(v) : '<span class="pill warn">missing</span>';
   if (c.k === 'box') return esc(v) + (r.carried ? ' <span class="pill info">carried</span>' : '') + (r.disposal ? ' <span class="pill gray">disposal</span>' : '');
   if (c.k === 'status') return '<span class="status ' + esc(v) + '">' + esc(v) + '</span>';
@@ -2013,7 +2069,7 @@ function asRenderBar(total){
   const tip = n ? 'Copies the ' + n + ' selected' : 'Copies all ' + m + ' device' + plural + ' shown';
   ['btnAsCopySerial','btnAsCopyTag','btnAsCopyRows'].forEach(id => { $(id).title = tip; $(id).disabled = !m; });
   $('btnAsXlsx').title = n ? 'Exports the ' + n + ' selected' : 'Exports all ' + m + ' device' + plural + ' shown';
-  $('btnAsClearSel').style.display = n ? '' : 'none';
+  $('btnAsClearSel').style.display = $('btnAsSelMark').style.display = $('btnAsSelUnmark').style.display = n ? '' : 'none';
   const all = $('asAll'); if (all){ all.checked = !!m && n === m; all.indeterminate = n > 0 && n < m; }
 }
 function asRenderCols(){
@@ -2037,7 +2093,7 @@ function renderAssets(){
   const cnt = k => { const m = new Map(); all.forEach(r => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})); };
   asF.box = asFill('asBox', cnt('box').map(([v, n]) => [v, v + ' (' + n + ')']), 'All boxes', asF.box);
   asF.brand = asFill('asBrand', cnt('brand').map(([v, n]) => [v, (AS_BRAND[v] || v) + ' (' + n + ')']), 'All brands', asF.brand);
-  $('asDate').value = asF.date; $('asTag').value = asF.tag; $('asKind').value = asF.kind;
+  $('asDate').value = asF.date; $('asTag').value = asF.tag; $('asKind').value = asF.kind; $('asDecom').value = asF.decom;
   $('asFromWrap').style.display = $('asToWrap').style.display = asF.date === 'custom' ? '' : 'none';
   const ids = new Set(all.map(r => r.id)); for (const id of [...asSel]) if (!ids.has(id)) asSel.delete(id);
   asShown = asSorted(asFiltered(all));
@@ -2048,6 +2104,7 @@ function renderAssets(){
   if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
   if (asF.date) chips.push(['date', 'Scanned: ' + (asF.date === 'today' ? 'today' : asF.date === '7d' ? 'last 7 days' : (asF.from || 'start') + ' to ' + (asF.to || 'today'))]);
   if (asF.brand) chips.push(['brand', 'Brand: ' + (AS_BRAND[asF.brand] || asF.brand)]);
+  if (asF.decom) chips.push(['decom', 'Decom: ' + (asF.decom === 'done' ? 'decommissioned' : 'to do')]);
   if (asF.tag) chips.push(['tag', 'Asset tag: ' + (asF.tag === 'yes' ? 'on the label' : 'missing')]);
   $('asChips').innerHTML = chips.map(c => '<span class="aschip">' + esc(c[1]) + '<button data-chip="' + c[0] + '" aria-label="Remove filter ' + esc(c[1]) + '">×</button></span>').join('') +
     (chips.length ? '<button class="linkbtn" data-chip="all">Clear filters</button>' : '');
@@ -2064,7 +2121,7 @@ function renderAssets(){
     h += '</tr></thead><tbody>';
     for (const r of asShown.slice(0, AS_MAX)){
       const on = asSel.has(r.id);
-      h += '<tr class="clickable' + (on ? ' assel' : '') + '" data-abox="' + esc(r.box) + '"><td class="asck"><input type="checkbox" data-sel="' + esc(r.id) + '" aria-label="Select ' + esc(r.serial || r.asset) + '"' + (on ? ' checked' : '') + '></td>';
+      h += '<tr class="clickable' + ((asPending && asPending.ids.has(r.id)) ? ' aspend' : '') + (on ? ' assel' : '') + '" data-abox="' + esc(r.box) + '"><td class="asck"><input type="checkbox" data-sel="' + esc(r.id) + '" aria-label="Select ' + esc(r.serial || r.asset) + '"' + (on ? ' checked' : '') + '></td>';
       for (const c of cols) h += '<td' + (c.mono ? ' class="mono"' : '') + '>' + asCell(r, c) + '</td>';
       h += '</tr>';
     }
@@ -2075,6 +2132,7 @@ function renderAssets(){
   if (asCols.some(k => k === 'model' || k === 'assetCmdb') && !dspIndex() && all.length) notes.push('Model and the ServiceNow asset tag come from the ServiceNow export: load it in Import scans or Reconcile and they fill in.');
   $('assetNote').style.display = notes.length ? '' : 'none'; $('assetNote').textContent = notes.join(' ');
   asRenderBar(all.length);
+  asRenderBatch();
   asRenderCols();
 }
 function asCopyText(t){                                           // true when the text reached the clipboard
@@ -2123,6 +2181,80 @@ function asExport(){
   XLSX.utils.book_append_sheet(wb, ws, ('Devices ' + state.current).slice(0, 31));
   downloadBlob(new Blob([XLSX.write(wb, {type:'array', bookType:'xlsx'})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), base + '.xlsx');
 }
+// devices of the list that can still go into a batch, in the order shown; one entry per device
+function asBatchEligible(){
+  const need = asBatch.kind === 'rows' ? '' : asBatch.kind, seen = new Set(), out = [];
+  for (const r of asShown){
+    if (r.decom || !r.dkey || (need && !r[need]) || seen.has(r.dkey)) continue;
+    seen.add(r.dkey); out.push(r);
+  }
+  return out;
+}
+function asBatchText(rows, kind){
+  if (kind === 'rows'){ const cols = asVisible(); return [cols.map(c => c.t).join('\t')].concat(rows.map(r => cols.map(c => asText(r, c.k).replace(/[\t\r\n]+/g, ' ')).join('\t'))).join('\r\n'); }
+  return rows.map(r => r[kind]).join('\r\n');
+}
+function asRenderBatch(){
+  const word = {serial:'serial', asset:'asset tag', rows:'row'}[asBatch.kind];
+  const el = asBatchEligible(), n = Math.min(asBatch.size, el.length), p = asPending;
+  if (document.activeElement !== $('asBatchSize')) $('asBatchSize').value = asBatch.size;
+  $('asBatchKind').value = asBatch.kind;
+  $('asBatch').className = 'asbatch' + (p ? ' pend' : '');
+  $('asBatchIdle').style.display = p ? 'none' : ''; $('asBatchPending').style.display = p ? '' : 'none';
+  if (p){
+    $('asBatchPendingText').innerHTML = '<b>Batch of ' + p.n + ' copied</b> (' + {serial:'serials', asset:'asset tags', rows:'rows'}[p.kind] + '): ' + esc(p.first) + (p.n > 1 ? ' to ' + esc(p.last) : '') + '. Paste it in ServiceNow, then mark it here. ' + (el.length - Math.min(el.length, p.n)) + ' more to do after this one.';
+    return;
+  }
+  const done = asShown.filter(r => r.decom).length, need = asBatch.kind === 'rows' ? '' : asBatch.kind;
+  const skip = asShown.filter(r => !r.decom && (!r.dkey || (need && !r[need]))).length;
+  $('btnAsBatchCopy').textContent = 'Copy next ' + (n || asBatch.size);
+  $('btnAsBatchCopy').disabled = !n;
+  $('asBatchInfo').textContent = !asShown.length ? '' :
+    (el.length ? el.length + ' to do' + ' · ' + Math.ceil(el.length / asBatch.size) + ' batch' + (Math.ceil(el.length / asBatch.size) === 1 ? '' : 'es') : 'Nothing left to copy in this list') +
+    (done ? ' · ' + done + ' decommissioned' : '') + ' · ' + asShown.length + ' shown' +
+    (skip ? ' · ' + skip + ' without ' + (need === 'asset' ? 'an asset tag' : 'a serial') + ' left out' : '');
+  let last = 0, lastN = 0;
+  for (const k in (state.decom || {})){ const b = state.decom[k].batch || 0; if (b > last){ last = b; lastN = 1; } else if (b === last) lastN++; }
+  $('btnAsBatchUndo').style.display = lastN ? '' : 'none';
+  $('btnAsBatchUndo').textContent = 'Undo last mark (' + lastN + ')';
+}
+async function asBatchCopy(again){
+  let p = again ? asPending : null;
+  if (!p){
+    const rows = asBatchEligible().slice(0, asBatch.size);
+    if (!rows.length) return toast('Nothing left to copy in this list', true);
+    const lab = r => r.serial || r.asset;
+    p = {keys: rows.map(r => r.dkey), ids: new Set(rows.map(r => r.id)), kind: asBatch.kind, text: asBatchText(rows, asBatch.kind), n: rows.length, first: lab(rows[0]), last: lab(rows[rows.length - 1])};
+  }
+  if (!(await asCopyText(p.text))) return toast('Could not copy: the browser refused access to the clipboard', true, 4500);
+  asPending = p;
+  renderAssets();
+  toast(p.n + ' ' + {serial:'serial', asset:'asset tag', rows:'row'}[p.kind] + (p.n === 1 ? '' : 's') + ' copied. Paste in ServiceNow, then click "Mark as Decommissioned"', false, 6000);
+}
+$('btnAsBatchCopy').onclick = () => asBatchCopy(false);
+$('btnAsBatchAgain').onclick = () => asBatchCopy(true);
+$('btnAsBatchDiscard').onclick = () => { asPending = null; renderAssets(); toast('Batch discarded: nothing was marked'); };
+$('btnAsBatchMark').onclick = () => {
+  if (!asPending) return;
+  const n = asMark(asPending.keys, true);
+  asPending = null; renderAssets();
+  const left = asBatchEligible().length;
+  toast(n + ' marked as Decommissioned · ' + (left ? left + ' left in this list' : 'none left in this list'), false, 5000);
+};
+$('btnAsBatchUndo').onclick = () => {
+  let last = 0; for (const k in (state.decom || {})) last = Math.max(last, state.decom[k].batch || 0);
+  const keys = Object.keys(state.decom || {}).filter(k => (state.decom[k].batch || 0) === last);
+  if (!keys.length || !confirm('Remove the Decommissioned mark from the ' + keys.length + ' device' + (keys.length === 1 ? '' : 's') + ' marked last?\n\nThey go back to the list to do.')) return;
+  asMark(keys, false); renderAssets(); toast(keys.length + ' back in the list to do');
+};
+const asBatchSave = () => { try{ localStorage.setItem(AS_BATCH_KEY, JSON.stringify(asBatch)); }catch(e){} };
+$('asBatchSize').onchange = () => { const v = Math.floor(+$('asBatchSize').value); asBatch.size = v >= 1 ? Math.min(5000, v) : 100; $('asBatchSize').value = asBatch.size; asBatchSave(); asRenderBatch(); };
+$('asBatchSize').oninput = () => { const v = Math.floor(+$('asBatchSize').value); if (v >= 1){ asBatch.size = Math.min(5000, v); asRenderBatch(); } };
+$('asBatchKind').onchange = () => { asBatch.kind = $('asBatchKind').value; asBatchSave(); asRenderBatch(); };
+$('asDecom').onchange = () => { asF.decom = $('asDecom').value; renderAssets(); };
+const asSelKeys = () => asShown.filter(r => asSel.has(r.id)).map(r => r.dkey);
+$('btnAsSelMark').onclick = () => { const n = asMark(asSelKeys(), true); asSel.clear(); renderAssets(); toast(n + ' marked as Decommissioned'); };
+$('btnAsSelUnmark').onclick = () => { const n = asSelKeys().filter(k => k && state.decom && state.decom[k]).length; asMark(asSelKeys(), false); asSel.clear(); renderAssets(); toast(n ? n + ' back in the list to do' : 'None of the ticked devices was marked', !n); };
 $('assetSearch').addEventListener('input', renderAssets);
 $('assetSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ renderAssets(); $('assetSearch').select(); } });
 // the menu has two doors to this page: Find a device (everything) and In stock. Keep the highlight on the one that matches the Stock filter.
@@ -2147,6 +2279,7 @@ $('asChips').addEventListener('click', e => {
   if (all || k === 'box') asF.box = '';
   if (all || k === 'brand') asF.brand = '';
   if (all || k === 'tag') asF.tag = '';
+  if (all || k === 'decom') asF.decom = '';
   if (all || k === 'date'){ asF.date = asF.from = asF.to = ''; $('asFrom').value = $('asTo').value = ''; }
   renderAssets(); asSyncNav();
 });
