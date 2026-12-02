@@ -2,13 +2,28 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.17.0
+  APP VERSION: 1.18.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.18.0 (2026-12-02) - Menu in the order of the work, with totals. Overview (was Months) shows
+                        the current month; Monthly count lists its steps in order: 1 Import
+                        scans, 2 Boxes (counted / registered), 3 Reconcile (differences left
+                        to check, once it has run). Find a device (was Assets) and Disposal
+                        show their device totals and no longer sit under a heading that
+                        repeats their name. Planning and Backup are quieter. Find a device is
+                        rebuilt: totals at the top (devices, boxes, with and without asset
+                        tag); Asset tag, Model, Brand, Part number, Warranty end and Scanned
+                        by are available as columns; filters by box, scan date, brand and
+                        asset tag present or missing, with "Showing n of N"; column chooser
+                        kept in this browser; click a column name to sort; tick rows and copy
+                        serials, asset tags or whole rows for Excel (without a selection the
+                        copy takes everything shown); Export Excel of what is shown. Search
+                        also matches asset tag and model. Every row is shown (was the first
+                        300). No data or file format change.
   v1.17.0 (2026-12-01) - The Data folder lives next to this file. When the page is opened from
                         disk it shows the folder it was opened from and copies that path when
                         "Connect folder" is clicked, ready to paste in the address bar of
@@ -442,6 +457,38 @@
   .dfbar.ok .dftitle::before{background:var(--ok)}
   .dfbar.warn .dftitle::before{background:#D98200}
   .dfbar.flash{box-shadow:0 0 0 3px var(--orange)}
+  /* v1.18.0: menu with steps and totals */
+  .side .tabs button{display:flex;align-items:center;gap:9px}
+  .nl{flex:1;min-width:0}
+  .nc{flex:none;font-family:var(--mono);font-size:11.5px;font-weight:600;background:#17212C;color:#C3CFDB;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .ns{flex:none;width:20px;height:20px;border-radius:50%;background:#17212C;color:#C3CFDB;font-family:var(--mono);font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .side .tabs button.quiet{color:#A9B8C8}
+  .side .tabs button.active,.side .tabs button.quiet.active{color:#1A0D00}
+  .side .tabs button.active .nc{background:#7A2E08;color:#fff}
+  .side .tabs button.active .ns{background:#1A0D00;color:#fff}
+  .navsep{height:1px;background:#1E2A36;margin:8px 10px}
+  @media (max-width:900px){ .navsep{display:none} }
+  /* v1.18.0: Find a device */
+  .asfilters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+  .asfilters #assetSearch{flex:1 1 260px;min-width:0;font-size:15px;padding:10px 12px}
+  .asf{display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:600;color:var(--muted)}
+  .asf select,.asf input{font-size:13px;padding:9px 8px;min-width:104px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-family:inherit}
+  .aschip{display:inline-flex;align-items:center;gap:2px;font-size:12px;font-weight:600;background:#FFE4D3;color:#5A2406;padding:0 2px 0 10px;border-radius:999px}
+  .aschip button{border:0;background:transparent;color:inherit;font-size:15px;font-weight:700;width:26px;height:26px;cursor:pointer;border-radius:50%}
+  .asbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 8px 8px 14px;border:1px solid var(--border);border-radius:12px;background:var(--card);font-size:14px}
+  .asbar.sel{background:var(--ink);border-color:var(--ink);color:#fff}
+  .asbar.sel .btn.ghost{background:#fff}
+  .asbar.sel .linkbtn{color:#fff;text-decoration:underline}
+  .aswrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+  .astable{flex:999 1 420px;min-width:0;overflow-x:auto;padding:0}
+  .astable .empty{margin:16px}
+  .astable td,.astable th{white-space:nowrap}
+  .astable .asck{width:28px;padding-right:0}
+  .astable tr.assel td{background:#FFF1E8}
+  .assort{all:unset;cursor:pointer;display:inline-block}
+  .assort:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .ascols{flex:1 1 220px;max-width:280px}
+  .ascols label{display:flex;align-items:center;gap:10px;min-height:32px;font-size:13px}
   .dfpathc{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:var(--surface2);color:var(--ink);padding:1px 6px;border-radius:5px;word-break:break-all}
   .folder .ficon{color:var(--muted);line-height:0}
   .folder.activefolder{border:2px solid var(--orange)}
@@ -459,22 +506,22 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.17.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.18.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
-    <button class="active" data-tab="months">Months</button>
-    <button data-tab="boxes">Boxes</button>
-    <button data-tab="assets">Assets</button>
-    <button data-tab="import">Import</button>
-    <button data-tab="reconcile">Reconcile</button>
-    <div class="navgrp">Disposal</div>
-    <button data-tab="disposal">Disposal</button>
+    <button data-tab="import"><span class="ns">1</span><span class="nl">Import scans</span></button>
+    <button data-tab="boxes"><span class="ns">2</span><span class="nl">Boxes</span><span class="nc" id="navBoxes" title="Boxes counted this month / boxes registered"></span></button>
+    <button data-tab="reconcile"><span class="ns">3</span><span class="nl">Reconcile</span><span class="nc" id="navRec" title="Differences still to check in the last reconcile run"></span></button>
+    <div class="navsep"></div>
+    <button data-tab="assets"><span class="nl">Find a device</span><span class="nc" id="navAssets" title="Devices counted this month"></span></button>
+    <button data-tab="disposal"><span class="nl">Disposal</span><span class="nc" id="navDisposal" title="Devices in disposal boxes this month"></span></button>
     <div class="navgrp">Planning</div>
-    <button data-tab="restock">Restock</button>
-    <button data-tab="headcount">Headcount</button>
-    <button data-tab="costcenter">Cost Center</button>
-    <div class="navgrp">System</div>
-    <button data-tab="backup">Backup</button>
+    <button class="quiet" data-tab="restock"><span class="nl">Restock</span></button>
+    <button class="quiet" data-tab="headcount"><span class="nl">Headcount</span></button>
+    <button class="quiet" data-tab="costcenter"><span class="nl">Cost Center</span></button>
+    <div class="navsep"></div>
+    <button class="quiet" data-tab="backup"><span class="nl">Backup</span></button>
   </nav>
   <button class="sidefolder" id="sideFolder"><span class="dot"></span><span><b id="sideFolderT">Data folder</b><small id="sideFolderS">not connected</small></span></button>
 </aside>
@@ -596,15 +643,39 @@
 
   <!-- ================= ASSETS ================= -->
   <div class="panel" id="panel-assets">
+    <div class="stats" id="assetStats"></div>
     <div class="card">
-      <h2>Asset lookup — current month</h2>
-      <p class="hint">Type or scan with a USB reader — the field stays focused. A serial shows the asset; a box QR shows that box.</p>
-      <div class="searchbar">
-        <input type="text" id="assetSearch" placeholder="Scan or type: serial, asset tag, box ID, location…">
-        <button class="btn ghost" id="btnClearSearch">Clear</button>
+      <div class="asfilters">
+        <input type="text" id="assetSearch" aria-label="Search devices" placeholder="Scan or type: serial, asset tag, box, location, model">
+        <label class="asf">Box<select id="asBox"></select></label>
+        <label class="asf">Scanned<select id="asDate"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select></label>
+        <label class="asf" id="asFromWrap" style="display:none">From<input type="date" id="asFrom"></label>
+        <label class="asf" id="asToWrap" style="display:none">To<input type="date" id="asTo"></label>
+        <label class="asf">Brand<select id="asBrand"></select></label>
+        <label class="asf">Asset tag<select id="asTag"><option value="">Any</option><option value="yes">On the label</option><option value="no">Missing</option></select></label>
       </div>
-      <div id="assetTableWrap"></div>
+      <div class="row" style="justify-content:space-between;margin-top:10px">
+        <div class="row" id="asChips"></div>
+        <div class="row">
+          <button class="btn small ghost" id="btnAsCols" aria-expanded="false">Columns</button>
+          <button class="btn small" id="btnAsXlsx">Export Excel</button>
+        </div>
+      </div>
     </div>
+    <div class="asbar" id="assetBar">
+      <span id="assetBarText"></span>
+      <span class="row">
+        <button class="btn small ghost" id="btnAsCopySerial">Copy serials</button>
+        <button class="btn small ghost" id="btnAsCopyTag">Copy asset tags</button>
+        <button class="btn small ghost" id="btnAsCopyRows">Copy rows for Excel</button>
+        <button class="linkbtn" id="btnAsClearSel" style="display:none">Clear selection</button>
+      </span>
+    </div>
+    <div class="aswrap">
+      <div class="card astable" id="assetTableWrap"></div>
+      <div class="card ascols" id="assetColsPanel" style="display:none"></div>
+    </div>
+    <p class="hint" id="assetNote" style="display:none"></p>
   </div>
 
   <!-- ================= IMPORT ================= -->
@@ -1014,7 +1085,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.17.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.18.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1062,6 +1133,23 @@ function load(){
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }
   catch(e){ toast('Storage full — remove some photos or export a backup', true); }
+  renderNavCounts();
+}
+// totals next to the menu items (current month). Safe to call at any time, also before the page is fully set up.
+function renderNavCounts(){
+  const set = (id, v) => { const el = document.getElementById(id); if (!el) return; const on = !(v == null || v === ''); el.textContent = on ? v : ''; el.style.display = on ? '' : 'none'; };
+  try{
+    const cur = countsOf(state.current), reg = Object.keys(state.registry).length;
+    let devices = 0, disposal = 0;
+    for (const id in cur){ const n = cur[id].serials.length; devices += n; if (state.registry[id] && state.registry[id].disposal) disposal += n; }
+    set('navMonth', state.current);
+    set('navBoxes', reg ? Object.keys(cur).length + '/' + reg : '');
+    set('navAssets', devices);
+    set('navDisposal', disposal || '');
+    let rec = '';
+    if (recResult){ const n = recResult.filter(r => ((r.status !== 'matched' && r.status !== 'exempt_storage' && r.status !== 'disposal') || r.used_after_count) && recActive(r)).length; rec = n ? n + ' to check' : 'clear'; }
+    set('navRec', rec);
+  }catch(e){ /* called before everything is defined: the next call fills it in */ }
 }
 
 const $ = id => document.getElementById(id);
@@ -1089,11 +1177,11 @@ function diffCounts(cur, prev){
 
 /* ================= tabs ================= */
 const PAGE_HEAD = {
-  months:     ['Months', 'Monthly snapshots: what was counted, what changed and what is missing.'],
-  boxes:      ['Boxes', 'Create boxes, print their QR labels, open a box to see or edit its contents.'],
-  assets:     ['Assets', 'Find a device in the current month by serial, asset tag, box or location.'],
-  import:     ['Import', 'Bring in the scanner files and the ServiceNow exports.'],
-  reconcile:  ['Reconcile', 'Compare the count with ServiceNow and work through the differences.'],
+  months:     ['Overview', 'The current month at a glance, and every month before it.'],
+  boxes:      ['Boxes', 'Step 2: create boxes, print their QR labels, open a box to see or edit its contents.'],
+  assets:     ['Find a device', 'Every device counted in the current month. Filter, choose the columns, copy or export what is shown.'],
+  import:     ['Import scans', 'Step 1: bring in the scanner files and the ServiceNow exports.'],
+  reconcile:  ['Reconcile', 'Step 3: compare the count with ServiceNow and work through the differences.'],
   disposal:   ['Disposal', 'Devices leaving stock: check each one against ServiceNow and export the report.'],
   restock:    ['Restock', 'What to buy this month, by model, from the safety stock and the count.'],
   headcount:  ['Headcount', 'Joiners and leavers from the ServiceNow catalog export.'],
@@ -1758,27 +1846,265 @@ function allAssets(){
   }
   return rows;
 }
-function renderAssets(){
+/* ---- Find a device: totals, filters, columns, selection, copy, export (v1.18.0) ---- */
+const AS_COLS = [
+  {k:'serial',    t:'Serial',       mono:true, lock:true},
+  {k:'asset',     t:'Asset tag',    mono:true},
+  {k:'model',     t:'Model'},
+  {k:'brand',     t:'Brand'},
+  {k:'part',      t:'Part number',  mono:true},
+  {k:'warranty',  t:'Warranty end', mono:true},
+  {k:'box',       t:'Box',          mono:true},
+  {k:'location',  t:'Location',     mono:true},
+  {k:'status',    t:'Box status'},
+  {k:'at',        t:'Scanned at'},
+  {k:'by',        t:'Scanned by'},
+  {k:'assetCmdb', t:'Asset tag (ServiceNow)', mono:true}
+];
+const AS_DEFAULT = ['serial','asset','model','warranty','box','location','at'];
+const AS_COLS_KEY = KEY + '-assetcols';
+const AS_BRAND = {HP:'HP', LENOVO:'Lenovo', APPLE:'Apple'};
+const AS_MAX = 1000;                                  // rows drawn; copy and export always take every row shown by the filters
+function asLoadCols(){
+  try{
+    const v = JSON.parse(localStorage.getItem(AS_COLS_KEY) || 'null');
+    if (Array.isArray(v)){ const ok = v.filter(k => AS_COLS.some(c => c.k === k)); if (!ok.includes('serial')) ok.unshift('serial'); return ok; }
+  }catch(e){}
+  return AS_DEFAULT.slice();
+}
+let asCols = asLoadCols();
+const asF = {box:'', date:'', from:'', to:'', brand:'', tag:''};
+let asSort = {k:'at', dir:-1};
+const asSel = new Set();
+let asShown = [], asColsOpen = false;
+const asVisible = () => AS_COLS.filter(c => asCols.includes(c.k));
+const asDay = v => { const d = new Date(v); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+// one row per device of the current month, label data first, ServiceNow data joined when an export is loaded
+function assetRows(){
+  const rows = [], cur = countsOf(state.current), idx = dspIndex();
+  for (const id in cur){
+    const b = state.registry[id] || {};
+    for (const s of cur[id].serials){
+      const assetOnly = s.type === 'asset';
+      const serial = assetOnly ? '' : String(s.value || '');
+      const asset = String(s.assetTag || (assetOnly ? s.value : '') || '');
+      const c = idx ? ((serial && idx.bySerial.get(norm(serial))) || (asset && idx.byAsset.get(norm(asset))) || null) : null;
+      const wd = (c && dspParseDate(c.warranty)) || dspParseDate(s.warranty);
+      rows.push({id: id + '|' + s.value, serial, asset, model: c ? String(c.model || '') : '', brand: s.brand || (serial ? dspGuessBrand(serial) : ''),
+        part: String(s.part || ''), warranty: wd ? wd.toISOString().slice(0, 10) : String(s.warranty || ''), box: id, location: b.location || '',
+        status: b.status || 'deleted', at: s.at || '', by: String(s.scannedBy || ''), assetCmdb: c ? String(c.asset || '') : '',
+        carried: !!cur[id].carriedOver, disposal: !!b.disposal});
+    }
+  }
+  return rows;
+}
+function asFiltered(all){
   let q = $('assetSearch').value.trim().toUpperCase();
   q = q.split('|LOC:')[0].replace(/^LOC:/,'');
-  let rows = allAssets();
-  if (q) rows = rows.filter(r =>
-    norm(r.serial).includes(norm(q)) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q));
-  rows.sort((a,b)=> b.at.localeCompare(a.at));
-  if (!rows.length){ $('assetTableWrap').innerHTML = '<div class="empty">'+(q?'No match for “'+q+'” in '+state.current+'.':'Nothing counted this month yet.')+'</div>'; return; }
-  let h = '<table><thead><tr><th>Serial / value</th><th>Box</th><th>Location</th><th>Box status</th><th>Scanned at</th></tr></thead><tbody>';
-  for (const r of rows.slice(0,300)){
-    h += '<tr class="clickable" data-abox="'+r.box+'"><td class="mono"><b>'+r.serial+'</b></td><td class="mono">'+r.box+(r.carried?' <span class="pill info">carried</span>':'')+'</td><td class="mono">'+(r.location||'—')+'</td>'+
-         '<td><span class="status '+r.status+'">'+r.status+'</span></td><td>'+new Date(r.at).toLocaleString()+'</td></tr>';
+  const nq = norm(q), today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
+  return all.filter(r => {
+    if (q && !((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q))) return false;
+    if (asF.box && r.box !== asF.box) return false;
+    if (asF.brand && r.brand !== asF.brand) return false;
+    if (asF.tag === 'yes' && !r.asset) return false;
+    if (asF.tag === 'no' && r.asset) return false;
+    if (asF.date){
+      const d = asDay(r.at);
+      if (asF.date === 'today' && d !== today) return false;
+      if (asF.date === '7d' && !(d >= d7 && d <= today)) return false;
+      if (asF.date === 'custom' && (!d || (asF.from && d < asF.from) || (asF.to && d > asF.to))) return false;
+    }
+    return true;
+  });
+}
+function asSorted(rows){
+  const k = asSort.k, dir = asSort.dir;
+  return rows.slice().sort((a, b) => {
+    const x = String(a[k] || ''), y = String(b[k] || '');
+    if (!x || !y) return x ? -1 : y ? 1 : 0;                    // empty values always last
+    return dir * x.localeCompare(y, undefined, {numeric:true});
+  });
+}
+function asText(r, k){
+  if (k === 'at') return r.at ? new Date(r.at).toLocaleString() : '';
+  if (k === 'brand') return AS_BRAND[r.brand] || r.brand || '';
+  return String(r[k] == null ? '' : r[k]);
+}
+function asCell(r, c){
+  const v = asText(r, c.k);
+  if (c.k === 'serial') return v ? '<b>' + esc(v) + '</b>' : '<span class="pill warn">missing</span>';
+  if (c.k === 'asset') return v ? esc(v) : '<span class="pill warn">missing</span>';
+  if (c.k === 'box') return esc(v) + (r.carried ? ' <span class="pill info">carried</span>' : '') + (r.disposal ? ' <span class="pill gray">disposal</span>' : '');
+  if (c.k === 'status') return '<span class="status ' + esc(v) + '">' + esc(v) + '</span>';
+  return esc(v);
+}
+function asFill(id, opts, allLabel, value){
+  const el = $(id);
+  el.innerHTML = '<option value="">' + esc(allLabel) + '</option>' + opts.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join('');
+  el.value = opts.some(o => o[0] === value) ? value : '';
+  return el.value;
+}
+function asTarget(){ const picked = asShown.filter(r => asSel.has(r.id)); return picked.length ? picked : asShown; }
+function asRenderBar(total){
+  if (total != null) asRenderBar.total = total;
+  const n = asShown.filter(r => asSel.has(r.id)).length, m = asShown.length, plural = m === 1 ? '' : 's';
+  $('assetBar').className = 'asbar' + (n ? ' sel' : '');
+  $('assetBarText').innerHTML = n ? '<b>' + n + ' selected</b> of ' + m + ' shown' : '<b>Showing ' + m + ' of ' + (asRenderBar.total || 0) + ' device' + ((asRenderBar.total || 0) === 1 ? '' : 's') + '</b>';
+  const tip = n ? 'Copies the ' + n + ' selected' : 'Copies all ' + m + ' device' + plural + ' shown';
+  ['btnAsCopySerial','btnAsCopyTag','btnAsCopyRows'].forEach(id => { $(id).title = tip; $(id).disabled = !m; });
+  $('btnAsXlsx').title = n ? 'Exports the ' + n + ' selected' : 'Exports all ' + m + ' device' + plural + ' shown';
+  $('btnAsClearSel').style.display = n ? '' : 'none';
+  const all = $('asAll'); if (all){ all.checked = !!m && n === m; all.indeterminate = n > 0 && n < m; }
+}
+function asRenderCols(){
+  const p = $('assetColsPanel');
+  p.style.display = asColsOpen ? '' : 'none';
+  $('btnAsCols').setAttribute('aria-expanded', asColsOpen ? 'true' : 'false');
+  if (!asColsOpen) return;
+  p.innerHTML = '<b>Columns</b><p class="hint" style="margin:2px 0 8px">Your choice is kept in this browser.</p>' +
+    AS_COLS.map(c => '<label><input type="checkbox" data-col="' + c.k + '"' + (asCols.includes(c.k) ? ' checked' : '') + (c.lock ? ' disabled' : '') + '>' + esc(c.t) + (c.lock ? ' (always shown)' : '') + '</label>').join('') +
+    '<div class="row" style="margin-top:10px"><button class="btn small ghost" id="btnAsColsReset">Reset</button><button class="btn small" id="btnAsColsDone">Done</button></div>';
+}
+function renderAssets(){
+  const all = assetRows();
+  // totals of the whole month, whatever the filters say
+  const withTag = all.filter(r => r.asset).length, noTag = all.length - withTag;
+  const st = (n, l, cls) => '<div class="stat ' + (cls || '') + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
+  $('assetStats').innerHTML = st(all.length, 'Devices in ' + esc(state.current)) + st(new Set(all.map(r => r.box)).size, 'Boxes with devices') +
+    st(withTag, 'With asset tag') + st(noTag, 'Asset tag missing', noTag ? 'warnstat' : '');
+  // filter lists follow the data
+  const cnt = k => { const m = new Map(); all.forEach(r => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})); };
+  asF.box = asFill('asBox', cnt('box').map(([v, n]) => [v, v + ' (' + n + ')']), 'All boxes', asF.box);
+  asF.brand = asFill('asBrand', cnt('brand').map(([v, n]) => [v, (AS_BRAND[v] || v) + ' (' + n + ')']), 'All brands', asF.brand);
+  $('asDate').value = asF.date; $('asTag').value = asF.tag;
+  $('asFromWrap').style.display = $('asToWrap').style.display = asF.date === 'custom' ? '' : 'none';
+  const ids = new Set(all.map(r => r.id)); for (const id of [...asSel]) if (!ids.has(id)) asSel.delete(id);
+  asShown = asSorted(asFiltered(all));
+  // active filters, each removable
+  const q = $('assetSearch').value.trim(), chips = [];
+  if (q) chips.push(['q', 'Search: ' + q]);
+  if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
+  if (asF.date) chips.push(['date', 'Scanned: ' + (asF.date === 'today' ? 'today' : asF.date === '7d' ? 'last 7 days' : (asF.from || 'start') + ' to ' + (asF.to || 'today'))]);
+  if (asF.brand) chips.push(['brand', 'Brand: ' + (AS_BRAND[asF.brand] || asF.brand)]);
+  if (asF.tag) chips.push(['tag', 'Asset tag: ' + (asF.tag === 'yes' ? 'on the label' : 'missing')]);
+  $('asChips').innerHTML = chips.map(c => '<span class="aschip">' + esc(c[1]) + '<button data-chip="' + c[0] + '" aria-label="Remove filter ' + esc(c[1]) + '">×</button></span>').join('') +
+    (chips.length ? '<button class="linkbtn" data-chip="all">Clear filters</button>' : '');
+  // table
+  const cols = asVisible(), wrap = $('assetTableWrap');
+  if (!asShown.length){
+    wrap.innerHTML = '<div class="empty">' + (all.length ? 'No device matches these filters in ' + esc(state.current) + '.' : 'Nothing counted this month yet.') + '</div>';
+  } else {
+    let h = '<table><thead><tr><th class="asck"><input type="checkbox" id="asAll" aria-label="Select all shown"></th>';
+    for (const c of cols){
+      const on = asSort.k === c.k;
+      h += '<th' + (on ? ' aria-sort="' + (asSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button class="assort" data-sort="' + c.k + '" title="Sort by ' + esc(c.t) + '">' + esc(c.t) + (on ? (asSort.dir > 0 ? ' ▲' : ' ▼') : '') + '</button></th>';
+    }
+    h += '</tr></thead><tbody>';
+    for (const r of asShown.slice(0, AS_MAX)){
+      const on = asSel.has(r.id);
+      h += '<tr class="clickable' + (on ? ' assel' : '') + '" data-abox="' + esc(r.box) + '"><td class="asck"><input type="checkbox" data-sel="' + esc(r.id) + '" aria-label="Select ' + esc(r.serial || r.asset) + '"' + (on ? ' checked' : '') + '></td>';
+      for (const c of cols) h += '<td' + (c.mono ? ' class="mono"' : '') + '>' + asCell(r, c) + '</td>';
+      h += '</tr>';
+    }
+    wrap.innerHTML = h + '</tbody></table>';
   }
-  h += '</tbody></table>';
-  if (rows.length > 300) h += '<p class="hint" style="margin-top:8px">Showing first 300 of '+rows.length+'.</p>';
-  $('assetTableWrap').innerHTML = h;
-  document.querySelectorAll('#assetTableWrap tr[data-abox]').forEach(tr=> tr.onclick = () => openDrawer(tr.dataset.abox, state.current));
+  const notes = [];
+  if (asShown.length > AS_MAX) notes.push('The table draws the first ' + AS_MAX + ' of ' + asShown.length + ' rows. Copy and Export take all ' + asShown.length + '.');
+  if (asCols.some(k => k === 'model' || k === 'assetCmdb') && !dspIndex() && all.length) notes.push('Model and the ServiceNow asset tag come from the ServiceNow export: load it in Import scans or Reconcile and they fill in.');
+  $('assetNote').style.display = notes.length ? '' : 'none'; $('assetNote').textContent = notes.join(' ');
+  asRenderBar(all.length);
+  asRenderCols();
+}
+function asCopyText(t){                                           // true when the text reached the clipboard
+  let done = false;
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    done = !!(document.execCommand && document.execCommand('copy'));
+    ta.remove();
+  }catch(e){ done = false; }
+  if (done) return Promise.resolve(true);
+  try{ if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(() => true, () => false); }catch(e){}
+  return Promise.resolve(false);
+}
+async function asCopy(kind){
+  const rows = asTarget();
+  if (!rows.length) return toast('Nothing to copy', true);
+  let text, msg;
+  if (kind === 'rows'){
+    const cols = asVisible();
+    text = [cols.map(c => c.t).join('\t')].concat(rows.map(r => cols.map(c => asText(r, c.k).replace(/[\t\r\n]+/g, ' ')).join('\t'))).join('\r\n');
+    msg = rows.length + ' row' + (rows.length === 1 ? '' : 's') + ' copied with ' + cols.length + ' column' + (cols.length === 1 ? '' : 's') + ': paste into Excel';
+  } else {
+    const k = kind === 'tag' ? 'asset' : 'serial', word = kind === 'tag' ? 'asset tag' : 'serial';
+    const vals = [...new Set(rows.map(r => r[k]).filter(Boolean))], miss = rows.filter(r => !r[k]).length;
+    if (!vals.length) return toast('None of the ' + rows.length + ' device' + (rows.length === 1 ? '' : 's') + ' has ' + (kind === 'tag' ? 'an asset tag' : 'a serial'), true, 4500);
+    text = vals.join('\r\n');
+    msg = vals.length + ' ' + word + (vals.length === 1 ? '' : 's') + ' copied' + (miss ? ' · ' + miss + ' device' + (miss === 1 ? '' : 's') + ' without ' + (kind === 'tag' ? 'an asset tag' : 'a serial') : '');
+  }
+  const ok = await asCopyText(text);
+  toast(ok ? msg : 'Could not copy: the browser refused access to the clipboard', !ok, 4500);
+}
+function asExport(){
+  const rows = asTarget();
+  if (!rows.length) return toast('Nothing to export', true);
+  const cols = asVisible(), aoa = [cols.map(c => c.t)].concat(rows.map(r => cols.map(c => asText(r, c.k))));
+  const base = 'devices-' + state.current + (asF.box ? '-' + asF.box.replace(/[^\w.-]+/g, '_') : '');
+  if (typeof XLSX === 'undefined'){                              // library not loaded (offline): a CSV opens in Excel just the same
+    const q = v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    return downloadFile('﻿' + aoa.map(r => r.map(q).join(',')).join('\r\n'), base + '.csv', 'text/csv');
+  }
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = cols.map((c, i) => ({wch: Math.min(40, Math.max(c.t.length, ...aoa.slice(1, 200).map(r => String(r[i]).length)) + 2)}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, ('Devices ' + state.current).slice(0, 31));
+  downloadBlob(new Blob([XLSX.write(wb, {type:'array', bookType:'xlsx'})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), base + '.xlsx');
 }
 $('assetSearch').addEventListener('input', renderAssets);
 $('assetSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ renderAssets(); $('assetSearch').select(); } });
-$('btnClearSearch').onclick = () => { $('assetSearch').value=''; renderAssets(); $('assetSearch').focus(); };
+$('asBox').onchange = () => { asF.box = $('asBox').value; renderAssets(); };
+$('asBrand').onchange = () => { asF.brand = $('asBrand').value; renderAssets(); };
+$('asTag').onchange = () => { asF.tag = $('asTag').value; renderAssets(); };
+$('asDate').onchange = () => { asF.date = $('asDate').value; if (asF.date !== 'custom'){ asF.from = asF.to = ''; $('asFrom').value = $('asTo').value = ''; } renderAssets(); };
+$('asFrom').onchange = () => { asF.from = $('asFrom').value; renderAssets(); };
+$('asTo').onchange = () => { asF.to = $('asTo').value; renderAssets(); };
+$('asChips').addEventListener('click', e => {
+  const b = e.target.closest('button[data-chip]'); if (!b) return;
+  const k = b.dataset.chip, all = k === 'all';
+  if (all || k === 'q') $('assetSearch').value = '';
+  if (all || k === 'box') asF.box = '';
+  if (all || k === 'brand') asF.brand = '';
+  if (all || k === 'tag') asF.tag = '';
+  if (all || k === 'date'){ asF.date = asF.from = asF.to = ''; $('asFrom').value = $('asTo').value = ''; }
+  renderAssets();
+});
+$('assetTableWrap').addEventListener('click', e => {
+  const sb = e.target.closest('button[data-sort]');
+  if (sb){ const k = sb.dataset.sort; asSort = {k, dir: asSort.k === k ? -asSort.dir : 1}; return renderAssets(); }
+  if (e.target.id === 'asAll'){ asShown.forEach(r => e.target.checked ? asSel.add(r.id) : asSel.delete(r.id)); return renderAssets(); }
+  const cb = e.target.closest('input[data-sel]');
+  if (cb){ cb.checked ? asSel.add(cb.dataset.sel) : asSel.delete(cb.dataset.sel); cb.closest('tr').classList.toggle('assel', cb.checked); return asRenderBar(); }
+  if (e.target.closest('td.asck')) return;                       // a click next to the tick box does not open the box
+  const tr = e.target.closest('tr[data-abox]'); if (tr) openDrawer(tr.dataset.abox, state.current);
+});
+$('assetColsPanel').addEventListener('click', e => {
+  if (e.target.id === 'btnAsColsDone'){ asColsOpen = false; return asRenderCols(); }
+  if (e.target.id === 'btnAsColsReset'){ asCols = AS_DEFAULT.slice(); try{ localStorage.removeItem(AS_COLS_KEY); }catch(err){} return renderAssets(); }
+});
+$('assetColsPanel').addEventListener('change', e => {
+  const k = e.target && e.target.dataset ? e.target.dataset.col : ''; if (!k) return;
+  asCols = e.target.checked ? asCols.concat(k) : asCols.filter(x => x !== k);
+  if (asCols.indexOf(asSort.k) < 0) asSort = {k:'serial', dir:1};
+  try{ localStorage.setItem(AS_COLS_KEY, JSON.stringify(asCols)); }catch(err){}
+  renderAssets();
+});
+$('btnAsCols').onclick = () => { asColsOpen = !asColsOpen; asRenderCols(); };
+$('btnAsCopySerial').onclick = () => asCopy('serial');
+$('btnAsCopyTag').onclick = () => asCopy('tag');
+$('btnAsCopyRows').onclick = () => asCopy('rows');
+$('btnAsClearSel').onclick = () => { asSel.clear(); renderAssets(); };
+$('btnAsXlsx').onclick = asExport;
 
 /* ================= file parsing (CSV + XLSX) ================= */
 function parseCSV(text){
@@ -2310,6 +2636,7 @@ function recMatchesFilter(r){
   return true;
 }
 function renderRecResult(){
+  renderNavCounts();
   if (!recResult) return;
   const isWarn = r => (r.status !== 'matched' && r.status !== 'exempt_storage' && r.status !== 'disposal') || r.used_after_count;
   const dismissedRows = recResult.filter(r => isWarn(r) && state.dismissed[recKey(r)]);
@@ -4370,7 +4697,7 @@ function toast(msg, warn, ms){
 
 $('btnCloseMonthView').onclick = () => { viewedMonth = null; renderMonths(); };
 
-function renderAll(){ renderMonths(); renderBoxes(); renderAssets(); renderRestock(); renderHeadcount(); renderCostCenter(); renderDisposal(); if(typeof impPopulateMonths==='function') impPopulateMonths(); }
+function renderAll(){ renderNavCounts(); renderMonths(); renderBoxes(); renderAssets(); renderRestock(); renderHeadcount(); renderCostCenter(); renderDisposal(); if(typeof impPopulateMonths==='function') impPopulateMonths(); }
 renderAll();
 </script>
 </body>
