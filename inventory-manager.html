@@ -2,13 +2,21 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.19.0
+  APP VERSION: 1.20.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.20.0 (2026-12-02) - Menu: "In stock" added above Disposal, with the number of devices that
+                        are not in a disposal box. It opens the device list already filtered to
+                        In stock (same page as Find a device, which keeps showing every device).
+                        Changing the Stock filter on the page moves the highlight in the menu.
+                        Boxes: "Only boxes with devices" hides the boxes that have nothing
+                        counted in the current month and says how many are hidden; the choice
+                        is kept in this browser, and Select all then takes only the boxes shown.
+                        Nothing is deleted: untick it to see every registered box again.
   v1.19.0 (2026-12-02) - Stock and disposal shown separately, next to the total. Overview: the
                         tiles are Boxes counted (with "n stock, n disposal" under it), Devices
                         this month (total), In stock and For disposal; "Devices per month" is
@@ -520,7 +528,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.19.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.20.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -528,7 +536,8 @@
     <button data-tab="boxes"><span class="ns">2</span><span class="nl">Boxes</span><span class="nc" id="navBoxes" title="Boxes counted this month / boxes registered"></span></button>
     <button data-tab="reconcile"><span class="ns">3</span><span class="nl">Reconcile</span><span class="nc" id="navRec" title="Differences still to check in the last reconcile run"></span></button>
     <div class="navsep"></div>
-    <button data-tab="assets"><span class="nl">Find a device</span><span class="nc" id="navAssets" title="Devices counted this month"></span></button>
+    <button data-tab="assets"><span class="nl">Find a device</span><span class="nc" id="navAssets" title="Every device counted this month: in stock + for disposal"></span></button>
+    <button data-tab="assets" data-kind="stock"><span class="nl">In stock</span><span class="nc" id="navStock" title="Devices counted this month that are not in a disposal box"></span></button>
     <button data-tab="disposal"><span class="nl">Disposal</span><span class="nc" id="navDisposal" title="Devices in disposal boxes this month"></span></button>
     <div class="navgrp">Planning</div>
     <button class="quiet" data-tab="restock"><span class="nl">Restock</span></button>
@@ -647,10 +656,12 @@
       <div class="row" style="justify-content:space-between;margin-bottom:10px">
         <h2 style="margin:0">Box registry</h2>
         <div class="row">
+          <label class="f" style="display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="boxOnlyFull"> Only boxes with devices</label>
           <button class="btn ghost small" id="btnSelAll">Select all</button>
           <button class="btn small" id="btnPrint" disabled>Print QR labels (0)</button>
         </div>
       </div>
+      <p class="hint" id="boxFilterNote" style="display:none;margin:0 0 10px"></p>
       <div id="boxTableWrap"></div>
     </div>
   </div>
@@ -1100,7 +1111,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.19.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.20.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1160,6 +1171,7 @@ function renderNavCounts(){
     set('navMonth', state.current);
     set('navBoxes', reg ? Object.keys(cur).length + '/' + reg : '');
     set('navAssets', devices);
+    set('navStock', devices - disposal);
     set('navDisposal', disposal || '');
     let rec = '';
     if (recResult){ const n = recResult.filter(r => ((r.status !== 'matched' && r.status !== 'exempt_storage' && r.status !== 'disposal') || r.used_after_count) && recActive(r)).length; rec = n ? n + ' to check' : 'clear'; }
@@ -1201,6 +1213,7 @@ const PAGE_HEAD = {
   restock:    ['Restock', 'What to buy this month, by model, from the safety stock and the count.'],
   headcount:  ['Headcount', 'Joiners and leavers from the ServiceNow catalog export.'],
   costcenter: ['Cost Center', 'Which cost center reimburses each delivered PC.'],
+  stock:      ['In stock', 'Devices counted in the current month that are not in a disposal box. Filter, choose the columns, copy or export what is shown.'],
   backup:     ['Backup', 'Export or restore everything this page keeps in the browser.']
 };
 function setPageHead(tab){
@@ -1214,8 +1227,8 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');
   $('panel-'+b.dataset.tab).classList.add('active');
-  setPageHead(b.dataset.tab);
-  if (b.dataset.tab === 'assets') setTimeout(()=>$('assetSearch').focus(), 50);
+  setPageHead(b.dataset.kind === 'stock' ? 'stock' : b.dataset.tab);
+  if (b.dataset.tab === 'assets'){ asF.kind = b.dataset.kind || ''; renderAssets(); setTimeout(()=>$('assetSearch').focus(), 50); }
   if (b.dataset.tab === 'disposal') renderDisposal();
 });
 
@@ -1503,9 +1516,21 @@ $('btnCreateExact').onclick = () => {
   toast(id + ' created');
 };
 
+const BOX_FULL_KEY = KEY + '-boxonlyfull';     // "Only boxes with devices" on the Boxes page
+let boxOnlyFull = false; try{ boxOnlyFull = localStorage.getItem(BOX_FULL_KEY) === '1'; }catch(e){}
+function boxesShown(){
+  const cur = countsOf(state.current);
+  return regArr().filter(b => !boxOnlyFull || (cur[b.id] && cur[b.id].serials.length > 0));
+}
 function renderBoxes(){
-  const bs = regArr();
-  if (!bs.length){ $('boxTableWrap').innerHTML = '<div class="empty">No boxes yet. Create some above and print their QR labels.</div>'; return; }
+  const allBoxes = regArr(), bs = boxesShown(), note = $('boxFilterNote'), emptyN = allBoxes.length - boxesShownWithDevices();
+  $('boxOnlyFull').checked = boxOnlyFull;
+  note.style.display = (allBoxes.length && emptyN) ? '' : 'none';
+  note.textContent = boxOnlyFull
+    ? 'Showing ' + bs.length + ' of ' + allBoxes.length + ' boxes. ' + emptyN + ' with no devices in ' + state.current + ' ' + (emptyN === 1 ? 'is' : 'are') + ' hidden, not deleted.'
+    : emptyN + ' of ' + allBoxes.length + ' boxes have no devices in ' + state.current + '. Tick "Only boxes with devices" to hide them.';
+  if (!allBoxes.length){ $('boxTableWrap').innerHTML = '<div class="empty">No boxes yet. Create some above and print their QR labels.</div>'; return; }
+  if (!bs.length){ $('boxTableWrap').innerHTML = '<div class="empty">No box has devices in ' + state.current + ' yet. Untick "Only boxes with devices" to see all ' + allBoxes.length + ' boxes.</div>'; return; }
   const cur = countsOf(state.current);
   let h = '<table><thead><tr><th></th><th>Box ID</th><th>Location</th><th>Status</th><th>Items ('+state.current+')</th><th>Actions</th></tr></thead><tbody>';
   for (const b of bs){
@@ -1545,6 +1570,13 @@ function renderBoxes(){
     deleteBox(btn.dataset.delrow);
   });
 }
+function boxesShownWithDevices(){ const cur = countsOf(state.current); return regArr().filter(b => cur[b.id] && cur[b.id].serials.length > 0).length; }
+$('boxOnlyFull').onchange = () => {
+  boxOnlyFull = $('boxOnlyFull').checked;
+  try{ boxOnlyFull ? localStorage.setItem(BOX_FULL_KEY, '1') : localStorage.removeItem(BOX_FULL_KEY); }catch(e){}
+  if (boxOnlyFull){ const keep = new Set(boxesShown().map(b => b.id)); for (const id of [...selected]) if (!keep.has(id)) selected.delete(id); }   // never print a label that is not on screen
+  renderBoxes(); syncSelUI();
+};
 function deleteBox(id){
   const b = state.registry[id]; if (!b) return;
   if (!confirm('Delete '+id+' from the registry? Past month history is kept; the current month count is removed.')) return;
@@ -1556,7 +1588,7 @@ function deleteBox(id){
   toast(id + ' deleted');
 }
 $('btnSelAll').onclick = () => {
-  const bs = regArr();
+  const bs = boxesShown();
   const all = bs.every(b=>selected.has(b.id));
   bs.forEach(b => all ? selected.delete(b.id) : selected.add(b.id));
   renderBoxes(); syncSelUI();
@@ -2093,7 +2125,14 @@ function asExport(){
 }
 $('assetSearch').addEventListener('input', renderAssets);
 $('assetSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ renderAssets(); $('assetSearch').select(); } });
-$('asKind').onchange = () => { asF.kind = $('asKind').value; renderAssets(); };
+// the menu has two doors to this page: Find a device (everything) and In stock. Keep the highlight on the one that matches the Stock filter.
+function asSyncNav(){
+  if (!$('panel-assets').classList.contains('active')) return;
+  const stock = asF.kind === 'stock';
+  document.querySelectorAll('.tabs button[data-tab="assets"]').forEach(b => b.classList.toggle('active', (b.dataset.kind === 'stock') === stock));
+  setPageHead(stock ? 'stock' : 'assets');
+}
+$('asKind').onchange = () => { asF.kind = $('asKind').value; renderAssets(); asSyncNav(); };
 $('asBox').onchange = () => { asF.box = $('asBox').value; renderAssets(); };
 $('asBrand').onchange = () => { asF.brand = $('asBrand').value; renderAssets(); };
 $('asTag').onchange = () => { asF.tag = $('asTag').value; renderAssets(); };
@@ -2109,7 +2148,7 @@ $('asChips').addEventListener('click', e => {
   if (all || k === 'brand') asF.brand = '';
   if (all || k === 'tag') asF.tag = '';
   if (all || k === 'date'){ asF.date = asF.from = asF.to = ''; $('asFrom').value = $('asTo').value = ''; }
-  renderAssets();
+  renderAssets(); asSyncNav();
 });
 $('assetTableWrap').addEventListener('click', e => {
   const sb = e.target.closest('button[data-sort]');
