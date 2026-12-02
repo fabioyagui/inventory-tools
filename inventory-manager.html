@@ -2,13 +2,22 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.18.0
+  APP VERSION: 1.19.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.19.0 (2026-12-02) - Stock and disposal shown separately, next to the total. Overview: the
+                        tiles are Boxes counted (with "n stock, n disposal" under it), Devices
+                        this month (total), In stock and For disposal; "Devices per month" is
+                        stacked by in stock / for disposal and "Devices per box" colours the
+                        disposal boxes, each with a legend; month cards add the split when a
+                        month has disposal devices. Find a device: In stock and For disposal
+                        tiles, and a Stock filter (all, in stock, for disposal) that works with
+                        the other filters, copy and export. A device counts as disposal when
+                        its box is a disposal box, as in the Disposal page. No data change.
   v1.18.0 (2026-12-02) - Menu in the order of the work, with totals. Overview (was Months) shows
                         the current month; Monthly count lists its steps in order: 1 Import
                         scans, 2 Boxes (counted / registered), 3 Reconcile (differences left
@@ -468,6 +477,11 @@
   .side .tabs button.active .ns{background:#1A0D00;color:#fff}
   .navsep{height:1px;background:#1E2A36;margin:8px 10px}
   @media (max-width:900px){ .navsep{display:none} }
+  /* v1.19.0: stock / disposal split */
+  .stat .s{color:var(--muted);font-size:12px;margin-top:3px}
+  #monthStats{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+  .chleg{display:inline-flex;flex-wrap:wrap;gap:12px;margin-left:10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-weight:500;letter-spacing:0;text-transform:none;font-size:12px;color:var(--ink);vertical-align:middle}
+  .chleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
   /* v1.18.0: Find a device */
   .asfilters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
   .asfilters #assetSearch{flex:1 1 260px;min-width:0;font-size:15px;padding:10px 12px}
@@ -506,7 +520,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.18.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.19.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -581,8 +595,8 @@
     <div class="stats" id="monthStats"></div>
 
     <div class="chartrow">
-      <div class="chartcard"><h3>Assets per month</h3><div class="cwrap"><canvas id="chTrend"></canvas></div></div>
-      <div class="chartcard"><h3>PCs per box — <span id="chBoxMonth"></span></h3><div class="cwrap"><canvas id="chBoxes"></canvas></div></div>
+      <div class="chartcard"><h3>Devices per month <span class="chleg"><span><i style="background:#2B3A4A"></i>In stock</span><span><i style="background:#F26522"></i>For disposal</span></span></h3><div class="cwrap"><canvas id="chTrend"></canvas></div></div>
+      <div class="chartcard"><h3>Devices per box · <span id="chBoxMonth"></span> <span class="chleg"><span><i style="background:#2B3A4A"></i>Stock box</span><span><i style="background:#F26522"></i>Disposal box</span><span><i style="background:#9AA7B4"></i>Carried over</span></span></h3><div class="cwrap"><canvas id="chBoxes"></canvas></div></div>
     </div>
 
     <div class="subhead">All months — click a folder to see its boxes</div>
@@ -647,6 +661,7 @@
     <div class="card">
       <div class="asfilters">
         <input type="text" id="assetSearch" aria-label="Search devices" placeholder="Scan or type: serial, asset tag, box, location, model">
+        <label class="asf">Stock<select id="asKind"><option value="">All devices</option><option value="stock">In stock</option><option value="disposal">For disposal</option></select></label>
         <label class="asf">Box<select id="asBox"></select></label>
         <label class="asf">Scanned<select id="asDate"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select></label>
         <label class="asf" id="asFromWrap" style="display:none">From<input type="date" id="asFrom"></label>
@@ -1085,7 +1100,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.18.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.19.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1205,6 +1220,15 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 });
 
 /* ================= months ================= */
+// devices and boxes of one month, split by the kind of box (a disposal box makes its devices "for disposal")
+function splitCounts(counts){
+  const o = {stock:0, disposal:0, stockBoxes:0, disposalBoxes:0};
+  for (const id in counts){
+    const d = !!(state.registry[id] && state.registry[id].disposal), n = counts[id].serials.length;
+    if (d){ o.disposal += n; o.disposalBoxes++; } else { o.stock += n; o.stockBoxes++; }
+  }
+  return o;
+}
 function renderMonths(){
   $('curMonthLabel').textContent = state.current;
   const cur = countsOf(state.current);
@@ -1215,6 +1239,7 @@ function renderMonths(){
   // stats for current month
   const countedBoxes = Object.keys(cur).length;
   const items = Object.values(cur).reduce((n,c)=>n+c.serials.length,0);
+  const sp = splitCounts(cur);
   const carried = Object.values(cur).filter(c=>c.carriedOver).length;
   let changed = 0;
   for (const id in cur){
@@ -1225,12 +1250,14 @@ function renderMonths(){
   const missing = Object.keys(prev).filter(id => !cur[id]);
   const missingVisibleN = missing.filter(id => !(cm().hiddenMissing||[]).includes(id)).length;
   $('monthStats').innerHTML =
-    stat(countedBoxes + ' / ' + reg.length, 'Boxes counted') +
-    stat(items, 'Assets this month') +
+    stat(countedBoxes + ' / ' + reg.length, 'Boxes counted', '', sp.disposalBoxes ? sp.stockBoxes + ' stock · ' + sp.disposalBoxes + ' disposal' : '') +
+    stat(items, 'Devices this month', '', 'in stock + for disposal') +
+    stat(sp.stock, 'In stock') +
+    stat(sp.disposal, 'For disposal') +
     stat(carried, 'Carried over') +
     stat(changed, 'Changed vs ' + (prevLabel||'—'), changed? 'warnstat':'') +
     stat(missingVisibleN, 'Missing boxes', missingVisibleN? 'errstat':'');
-  function stat(n,l,cls){ return '<div class="stat '+(cls||'')+'"><div class="n">'+n+'</div><div class="l">'+l+'</div></div>'; }
+  function stat(n,l,cls,sub){ return '<div class="stat '+(cls||'')+'"><div class="n">'+n+'</div><div class="l">'+l+'</div>'+(sub?'<div class="s">'+sub+'</div>':'')+'</div>'; }
 
   // missing banner (dismissable per box)
   const mb = $('missingBanner');
@@ -1259,10 +1286,11 @@ function renderMonths(){
     const m = state.months[l];
     const bx = Object.keys(m.counts).length;
     const it = Object.values(m.counts).reduce((n,c)=>n+c.serials.length,0);
+    const fs = splitCounts(m.counts);
     return '<div class="folder'+(l===viewedMonth?' activefolder':'')+'" data-month="'+l+'">'+
       '<div class="fbadge">'+(l===state.current?'<span class="pill info">current</span>':(m.closedAt?'<span class="pill gray">closed</span>':''))+'</div>'+
       '<div class="ficon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><div class="flabel">'+l+'</div>'+
-      '<div class="fmeta">'+bx+' box(es) · '+it+' asset(s)</div></div>';
+      '<div class="fmeta">'+bx+' box(es) · '+it+' device(s)</div>'+(fs.disposal ? '<div class="fmeta">'+fs.stock+' in stock · '+fs.disposal+' for disposal</div>' : '')+'</div>';
   }).join('');
   document.querySelectorAll('[data-month]').forEach(f => f.onclick = () => {
     viewedMonth = (viewedMonth === f.dataset.month) ? null : f.dataset.month;
@@ -1336,14 +1364,13 @@ function renderMonthCharts(vLabel, vCounts){
   const labels = monthLabels();
   mkChart('chTrend', {
     type:'bar',
-    data:{labels, datasets:[{
-      data: labels.map(l => Object.values(countsOf(l)).reduce((n,c)=>n+c.serials.length,0)),
-      backgroundColor: labels.map(l => l===state.current ? '#F26522' : '#2B3A4A'),
-      borderRadius:6, maxBarThickness:46
-    }]},
+    data:{labels, datasets:[
+      {label:'In stock', data: labels.map(l => splitCounts(countsOf(l)).stock), backgroundColor:'#2B3A4A', borderRadius:4, maxBarThickness:46},
+      {label:'For disposal', data: labels.map(l => splitCounts(countsOf(l)).disposal), backgroundColor:'#F26522', borderRadius:4, maxBarThickness:46}
+    ]},
     options:{responsive:true, maintainAspectRatio:false,
-      plugins:{legend:{display:false}},
-      scales:{x:{...AX, grid:{display:false}}, y:{...AX, ticks:{...AX.ticks, precision:0}}}}
+      plugins:{legend:{display:false}, tooltip:{mode:'index', intersect:false}},
+      scales:{x:{...AX, stacked:true, grid:{display:false}}, y:{...AX, stacked:true, ticks:{...AX.ticks, precision:0}}}}
   });
   $('chBoxMonth').textContent = vLabel;
   const ids = Object.keys(vCounts).sort();
@@ -1351,7 +1378,7 @@ function renderMonthCharts(vLabel, vCounts){
     type:'bar',
     data:{labels:ids, datasets:[{
       data: ids.map(id => vCounts[id].serials.length),
-      backgroundColor: ids.map(id => vCounts[id].carriedOver ? '#7C8B9A' : '#2B3A4A'),
+      backgroundColor: ids.map(id => (state.registry[id] && state.registry[id].disposal) ? '#F26522' : vCounts[id].carriedOver ? '#9AA7B4' : '#2B3A4A'),
       borderRadius:6, maxBarThickness:30
     }]},
     options:{indexAxis:'y', responsive:true, maintainAspectRatio:false,
@@ -1873,7 +1900,7 @@ function asLoadCols(){
   return AS_DEFAULT.slice();
 }
 let asCols = asLoadCols();
-const asF = {box:'', date:'', from:'', to:'', brand:'', tag:''};
+const asF = {kind:'', box:'', date:'', from:'', to:'', brand:'', tag:''};
 let asSort = {k:'at', dir:-1};
 const asSel = new Set();
 let asShown = [], asColsOpen = false;
@@ -1904,6 +1931,7 @@ function asFiltered(all){
   const nq = norm(q), today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
   return all.filter(r => {
     if (q && !((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q))) return false;
+    if (asF.kind && (asF.kind === 'disposal') !== r.disposal) return false;
     if (asF.box && r.box !== asF.box) return false;
     if (asF.brand && r.brand !== asF.brand) return false;
     if (asF.tag === 'yes' && !r.asset) return false;
@@ -1970,19 +1998,21 @@ function renderAssets(){
   // totals of the whole month, whatever the filters say
   const withTag = all.filter(r => r.asset).length, noTag = all.length - withTag;
   const st = (n, l, cls) => '<div class="stat ' + (cls || '') + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
-  $('assetStats').innerHTML = st(all.length, 'Devices in ' + esc(state.current)) + st(new Set(all.map(r => r.box)).size, 'Boxes with devices') +
+  const nDisp = all.filter(r => r.disposal).length;
+  $('assetStats').innerHTML = st(all.length, 'Devices in ' + esc(state.current)) + st(all.length - nDisp, 'In stock') + st(nDisp, 'For disposal') + st(new Set(all.map(r => r.box)).size, 'Boxes with devices') +
     st(withTag, 'With asset tag') + st(noTag, 'Asset tag missing', noTag ? 'warnstat' : '');
   // filter lists follow the data
   const cnt = k => { const m = new Map(); all.forEach(r => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})); };
   asF.box = asFill('asBox', cnt('box').map(([v, n]) => [v, v + ' (' + n + ')']), 'All boxes', asF.box);
   asF.brand = asFill('asBrand', cnt('brand').map(([v, n]) => [v, (AS_BRAND[v] || v) + ' (' + n + ')']), 'All brands', asF.brand);
-  $('asDate').value = asF.date; $('asTag').value = asF.tag;
+  $('asDate').value = asF.date; $('asTag').value = asF.tag; $('asKind').value = asF.kind;
   $('asFromWrap').style.display = $('asToWrap').style.display = asF.date === 'custom' ? '' : 'none';
   const ids = new Set(all.map(r => r.id)); for (const id of [...asSel]) if (!ids.has(id)) asSel.delete(id);
   asShown = asSorted(asFiltered(all));
   // active filters, each removable
   const q = $('assetSearch').value.trim(), chips = [];
   if (q) chips.push(['q', 'Search: ' + q]);
+  if (asF.kind) chips.push(['kind', 'Stock: ' + (asF.kind === 'disposal' ? 'for disposal' : 'in stock')]);
   if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
   if (asF.date) chips.push(['date', 'Scanned: ' + (asF.date === 'today' ? 'today' : asF.date === '7d' ? 'last 7 days' : (asF.from || 'start') + ' to ' + (asF.to || 'today'))]);
   if (asF.brand) chips.push(['brand', 'Brand: ' + (AS_BRAND[asF.brand] || asF.brand)]);
@@ -2050,7 +2080,7 @@ function asExport(){
   const rows = asTarget();
   if (!rows.length) return toast('Nothing to export', true);
   const cols = asVisible(), aoa = [cols.map(c => c.t)].concat(rows.map(r => cols.map(c => asText(r, c.k))));
-  const base = 'devices-' + state.current + (asF.box ? '-' + asF.box.replace(/[^\w.-]+/g, '_') : '');
+  const base = 'devices-' + state.current + (asF.kind ? '-' + asF.kind : '') + (asF.box ? '-' + asF.box.replace(/[^\w.-]+/g, '_') : '');
   if (typeof XLSX === 'undefined'){                              // library not loaded (offline): a CSV opens in Excel just the same
     const q = v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
     return downloadFile('﻿' + aoa.map(r => r.map(q).join(',')).join('\r\n'), base + '.csv', 'text/csv');
@@ -2063,6 +2093,7 @@ function asExport(){
 }
 $('assetSearch').addEventListener('input', renderAssets);
 $('assetSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ renderAssets(); $('assetSearch').select(); } });
+$('asKind').onchange = () => { asF.kind = $('asKind').value; renderAssets(); };
 $('asBox').onchange = () => { asF.box = $('asBox').value; renderAssets(); };
 $('asBrand').onchange = () => { asF.brand = $('asBrand').value; renderAssets(); };
 $('asTag').onchange = () => { asF.tag = $('asTag').value; renderAssets(); };
@@ -2073,6 +2104,7 @@ $('asChips').addEventListener('click', e => {
   const b = e.target.closest('button[data-chip]'); if (!b) return;
   const k = b.dataset.chip, all = k === 'all';
   if (all || k === 'q') $('assetSearch').value = '';
+  if (all || k === 'kind') asF.kind = '';
   if (all || k === 'box') asF.box = '';
   if (all || k === 'brand') asF.brand = '';
   if (all || k === 'tag') asF.tag = '';
