@@ -2,13 +2,26 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.21.0
+  APP VERSION: 1.22.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.22.0 (2026-12-02) - Disposal report: choose what goes into the file. Step 4 has "Choose
+                        columns": tick the columns to export (Excel and CSV), All columns /
+                        None, and two options: keep or drop the summary rows at the top and the
+                        "By model" sheet of the Excel file (dropped, the file is a plain table
+                        that starts at row 1), and an optional ending for the file name so
+                        reports made for different uses do not replace each other. The choice
+                        is kept in this browser and the line under the buttons always says
+                        which columns and which file name the next export uses. Handover sheet
+                        (print): its columns can be chosen too, a "Check" column with an empty
+                        box per device lets the vendor tick each one (on by default), a blank
+                        "Notes" column can be added, and "Summary by model" can be left out;
+                        serials, tags and dates no longer break over two lines. The table on
+                        the page is unchanged.
   v1.21.0 (2026-12-02) - Copy in batches and mark as Decommissioned (device list: Find a device /
                         In stock). "Copy next N" copies the next N devices of the list that are
                         not marked yet (N is typed, 100 at first; serials, asset tags or whole
@@ -432,7 +445,12 @@
     .hov th,.hov td{border:1px solid #888;padding:1.2mm 2mm;font-size:8.5pt;text-align:left;vertical-align:top}
     .hov th{background:#e9e9e9 !important;color:#000 !important;border-radius:0 !important;font-family:inherit;letter-spacing:0;text-transform:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .hov tr{page-break-inside:avoid}
-    .hov .mono{font-family:Consolas,Menlo,monospace}
+    .hov .mono{font-family:Consolas,Menlo,monospace;white-space:nowrap}
+    .hov .hnw{white-space:nowrap}
+    .hov .hn{width:8mm}
+    .hov .hck{width:13mm;text-align:center}
+    .hov .hbox{display:inline-block;width:4.5mm;height:4.5mm;border:1px solid #000;vertical-align:middle}
+    .hov .hnotes{width:34mm}
     .hov .meta td:nth-child(odd){width:18%;color:#444}
     .hov .sigs{display:grid;grid-template-columns:1fr 1fr;gap:8mm;margin-top:8mm;page-break-inside:avoid}
     .hov .sig{border:1px solid #888;padding:3mm}
@@ -519,6 +537,10 @@
   .asbatch input[type=number]{width:86px;padding:7px 8px;font-size:13px}
   .asbatch select{padding:7px 8px;font-size:13px}
   .astable tr.aspend td{background:#FFF6E0}
+  .dspexp{margin-top:10px;font-size:13px}
+  .dspexp h4{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:12px 0 0}
+  .dspcolgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 14px;margin-top:8px}
+  .dspexp label{display:flex;align-items:center;gap:8px;min-height:30px;font-size:13px}
   .aswrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
   .astable{flex:999 1 420px;min-width:0;overflow-x:auto;padding:0}
   .astable .empty{margin:16px}
@@ -546,7 +568,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.21.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.22.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -887,6 +909,22 @@
               <button class="btn ghost small" id="btnDspCsv">Export CSV</button>
               <button class="btn ghost small" id="btnDspPrint">Print handover sheet (optional)</button>
             </div>
+            <div class="dspexp">
+              <div class="row"><span id="dspExpSummary"></span><button class="btn small ghost" id="btnDspCols" aria-expanded="false">Choose columns</button></div>
+              <div id="dspExpPanel" style="display:none">
+                <h4>Excel and CSV file</h4>
+                <div class="dspcolgrid" id="dspColList"></div>
+                <div class="row" style="margin-top:8px">
+                  <button class="btn small ghost" id="btnDspColsAll">All columns</button>
+                  <button class="btn small ghost" id="btnDspColsNone">None</button>
+                </div>
+                <label style="margin-top:8px"><input type="checkbox" id="dspExpTop"> Excel file: summary rows at the top and the "By model" sheet (untick for a plain table that starts at row 1)</label>
+                <label>File name ending (optional) <input type="text" id="dspExpSuffix" placeholder="e.g. vendor" style="width:150px" maxlength="30"></label>
+                <h4>Handover sheet (print)</h4>
+                <div class="dspcolgrid" id="dspHovList"></div>
+                <label><input type="checkbox" id="dspHovSummary"> Summary by model above the device list</label>
+              </div>
+            </div>
           </div>
         </li>
       </ol>
@@ -1148,7 +1186,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.21.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.22.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -4757,26 +4795,81 @@ const DSP_COLS = ['Box','Brand','Serial number','Asset tag','Part number','Model
 const dspRowVals = r => [r.box, DSP_BRAND[r.brand]||r.brand, r.serial, r.asset, r.part, r.model, r.warrantyLabel, r.warrantyCmdb, r.inWarranty,
   r.snow, r.assetCmdb, r.flags.map(f => f.t).join('; '), r.at ? new Date(r.at).toLocaleString() : '', r.by];
 function dspSel(){ return {month: $('dspMonthSel').value || state.current, box: $('dspBoxSel').value}; }
-function dspFileBase(){ const {month, box} = dspSel(); return 'disposal-report-'+month+(box ? '-'+box.replace(/[\\/:*?"<>|]+/g,'-') : ''); }   // "report": never the same name as a scanner CSV
+function dspFileBase(){ const {month, box} = dspSel(); return 'disposal-report-'+month+(box ? '-'+box.replace(/[\\/:*?"<>|]+/g,'-') : '')+(dspExp.suffix ? '-'+dspExp.suffix : ''); }
+/* what the report files contain (v1.22.0): columns, summary block, file name ending. Kept in this browser. */
+const DSP_EXP_KEY = KEY + '-dspexport';
+const DSP_WIDTHS = [14,9,15,13,16,22,15,15,10,22,14,40,20,16];
+const HOV_COLS = [{k:'n', t:'#', l:'# (row number)'}, {k:'box', t:'Box'}, {k:'serial', t:'Serial number', mono:true}, {k:'asset', t:'Asset tag', mono:true}, {k:'part', t:'Part number', mono:true},
+  {k:'model', t:'Model'}, {k:'warranty', t:'Warranty'}, {k:'check', t:'Check', l:'Check: empty box for the vendor to tick'}, {k:'notes', t:'Notes', l:'Notes: blank column to write in'}];
+const dspExp = {cols: DSP_COLS.slice(), top: true, suffix: '', hov: ['n','box','serial','asset','part','model','warranty','check'], hovSummary: true};
+try{
+  const v = JSON.parse(localStorage.getItem(DSP_EXP_KEY) || 'null');
+  if (v){ if (Array.isArray(v.cols)) dspExp.cols = DSP_COLS.filter(c => v.cols.includes(c)); if (v.top === false) dspExp.top = false; if (typeof v.suffix === 'string') dspExp.suffix = dspCleanSuffix(v.suffix);
+    if (Array.isArray(v.hov)) dspExp.hov = HOV_COLS.map(c => c.k).filter(k => v.hov.includes(k)); if (v.hovSummary === false) dspExp.hovSummary = false; }
+}catch(e){}
+function dspCleanSuffix(v){ return String(v || '').trim().replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); }
+const dspExpIdx = () => DSP_COLS.map((c, i) => dspExp.cols.includes(c) ? i : -1).filter(i => i >= 0);
+const dspPick = arr => dspExpIdx().map(i => arr[i]);
+let dspExpOpen = false;
+function dspRenderExp(){
+  const n = dspExp.cols.length;
+  $('dspExpSummary').innerHTML = 'File columns: <b>' + (n === DSP_COLS.length ? 'all ' + n : n + ' of ' + DSP_COLS.length) + '</b>' +
+    (n && n < DSP_COLS.length ? ' (' + esc(dspExp.cols.join(', ')) + ')' : '') + (n ? '' : ' <span class="pill warn">choose at least one</span>') +
+    (dspExp.top ? '' : ' · plain table') + ' · file name <span class="mono">' + esc(dspFileBase()) + '</span>' +
+    '<br>Handover sheet: ' + (dspExp.hov.length ? esc(HOV_COLS.filter(c => dspExp.hov.includes(c.k)).map(c => c.t).join(', ')) : '<span class="pill warn">no columns</span>') + (dspExp.hovSummary ? '' : ' · no summary by model');
+  $('btnDspCols').setAttribute('aria-expanded', dspExpOpen ? 'true' : 'false');
+  $('btnDspCols').textContent = dspExpOpen ? 'Hide columns' : 'Choose columns';
+  $('dspExpPanel').style.display = dspExpOpen ? '' : 'none';
+  if (!dspExpOpen) return;
+  $('dspColList').innerHTML = DSP_COLS.map((c, i) => '<label><input type="checkbox" data-dcol="' + i + '"' + (dspExp.cols.includes(c) ? ' checked' : '') + '>' + esc(c) + '</label>').join('');
+  $('dspHovList').innerHTML = HOV_COLS.map(c => '<label><input type="checkbox" data-hcol="' + c.k + '"' + (dspExp.hov.includes(c.k) ? ' checked' : '') + '>' + esc(c.l || c.t) + '</label>').join('');
+  $('dspHovSummary').checked = dspExp.hovSummary;
+  $('dspExpTop').checked = dspExp.top;
+  if (document.activeElement !== $('dspExpSuffix')) $('dspExpSuffix').value = dspExp.suffix;
+}
+function dspSaveExp(){ try{ localStorage.setItem(DSP_EXP_KEY, JSON.stringify(dspExp)); }catch(e){} dspRenderExp(); }
+$('btnDspCols').onclick = () => { dspExpOpen = !dspExpOpen; dspRenderExp(); };
+$('dspColList').addEventListener('change', e => {
+  const i = e.target && e.target.dataset ? e.target.dataset.dcol : undefined; if (i === undefined) return;
+  const set = new Set(dspExp.cols); e.target.checked ? set.add(DSP_COLS[+i]) : set.delete(DSP_COLS[+i]);
+  dspExp.cols = DSP_COLS.filter(c => set.has(c)); dspSaveExp();
+});
+$('dspHovList').addEventListener('change', e => {
+  const k = e.target && e.target.dataset ? e.target.dataset.hcol : ''; if (!k) return;
+  const set = new Set(dspExp.hov); e.target.checked ? set.add(k) : set.delete(k);
+  dspExp.hov = HOV_COLS.map(c => c.k).filter(x => set.has(x)); dspSaveExp();
+});
+$('dspHovSummary').onchange = () => { dspExp.hovSummary = $('dspHovSummary').checked; dspSaveExp(); };
+$('btnDspColsAll').onclick = () => { dspExp.cols = DSP_COLS.slice(); dspSaveExp(); };
+$('btnDspColsNone').onclick = () => { dspExp.cols = []; dspSaveExp(); };
+$('dspExpTop').onchange = () => { dspExp.top = $('dspExpTop').checked; dspSaveExp(); };
+$('dspExpSuffix').oninput = () => { dspExp.suffix = dspCleanSuffix($('dspExpSuffix').value); dspSaveExp(); };
+$('dspMonthSel').addEventListener('change', () => dspRenderExp());
+$('dspBoxSel').addEventListener('change', () => dspRenderExp());
+dspRenderExp();   // "report": never the same name as a scanner CSV
 
 $('btnDspCsv').onclick = async () => {
   const {month, box} = dspSel(); const rows = dspRows(month, box);
   if (!rows.length) return toast('No disposal devices to export', true);
+  if (!dspExp.cols.length) return toast('Choose at least one column for the file', true);
   const name = dspFileBase()+'.csv';
   const canSave = await dfTryWrite();           // asked first, while the click still counts as a user gesture
-  const csv = [DSP_COLS].concat(rows.map(dspRowVals)).map(r => r.map(csvEscape).join(',')).join('\r\n');
+  const csv = [dspPick(DSP_COLS)].concat(rows.map(r => dspPick(dspRowVals(r)))).map(r => r.map(csvEscape).join(',')).join('\r\n');
   await dspDeliver(new Blob([csv], {type:'text/csv'}), name, month, canSave);
 };
 $('btnDspExcel').onclick = async () => {
   if (typeof ExcelJS === 'undefined') return toast('Excel library not loaded: check your connection', true);
   const {month, box} = dspSel(); const rows = dspRows(month, box);
   if (!rows.length) return toast('No disposal devices to export', true);
+  if (!dspExp.cols.length) return toast('Choose at least one column for the file', true);
   const name = dspFileBase()+'.xlsx';
   const canSave = await dfTryWrite();           // asked first, while the click still counts as a user gesture
   try{
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Disposal '+month);
-    ws.mergeCells('A1:N1');
+    const cols = dspPick(DSP_COLS), top = dspExp.top;
+    if (top){
+    if (cols.length > 1) ws.mergeCells(1, 1, 1, cols.length);
     const t = ws.getCell('A1'); t.value = 'IT asset disposal report: '+month+(box ? ' / '+box : '');
     t.font = {bold:true, size:14, color:{argb:'FF003087'}};
     const inW = rows.filter(r => r.inWarranty === 'Yes').length, attn = rows.filter(r => r.flags.length).length;
@@ -4785,16 +4878,18 @@ $('btnDspExcel').onclick = async () => {
      ['ServiceNow data', state.cmdb ? (cmdbNames()+' ('+new Date(state.cmdb.at).toLocaleDateString()+')') : 'not loaded']]
       .forEach(([l,v], i) => { ws.getCell('A'+(3+i)).value = l; ws.getCell('B'+(3+i)).value = v;
         ws.getCell('A'+(3+i)).font = {color:{argb:'FF5A6A8A'}}; ws.getCell('B'+(3+i)).font = {bold:true}; });
-    const hIdx = 9; const hr = ws.getRow(hIdx); hr.values = DSP_COLS;
+    }
+    const hIdx = top ? 9 : 1; const hr = ws.getRow(hIdx); hr.values = cols;
     hr.eachCell(c => { c.font = {bold:true, color:{argb:'FFFFFFFF'}}; c.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FF003087'}}; });
     rows.forEach((r, i) => {
-      const row = ws.getRow(hIdx+1+i); row.values = dspRowVals(r);
-      if (r.flags.length) row.eachCell(c => { c.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFDEEE2'}}; });
+      const row = ws.getRow(hIdx+1+i); row.values = dspPick(dspRowVals(r));
+      if (top && r.flags.length) row.eachCell(c => { c.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFDEEE2'}}; });
     });
-    ws.columns.forEach((c, i) => { c.width = [14,9,15,13,16,22,15,15,10,22,14,40,20,16][i] || 14; });
+    dspPick(DSP_WIDTHS).forEach((w, i) => { ws.getColumn(i + 1).width = w || 14; });
     ws.views = [{state:'frozen', ySplit:hIdx}];
-    ws.autoFilter = {from:{row:hIdx, column:1}, to:{row:hIdx, column:DSP_COLS.length}};
+    ws.autoFilter = {from:{row:hIdx, column:1}, to:{row:hIdx, column:cols.length}};
 
+    if (top){
     const ws2 = wb.addWorksheet('By model');
     const byModel = {};
     rows.forEach(r => { const k = r.model || '(unknown)'; const o = byModel[k] || (byModel[k] = {n:0, w:0}); o.n++; if (r.inWarranty === 'Yes') o.w++; });
@@ -4802,6 +4897,7 @@ $('btnDspExcel').onclick = async () => {
     h2.eachCell(c => { c.font = {bold:true, color:{argb:'FFFFFFFF'}}; c.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FF003087'}}; });
     Object.keys(byModel).sort().forEach((m, i) => { ws2.getRow(2+i).values = [m, byModel[m].n, byModel[m].w]; });
     ws2.columns = [{width:30},{width:12},{width:16}];
+    }
 
     const buf = await wb.xlsx.writeBuffer();
     await dspDeliver(new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), name, month, canSave);
@@ -4817,15 +4913,20 @@ function dspBuildHandover(month, box){
   rows.forEach(r => { const k = r.model || '(unknown)'; byModel[k] = (byModel[k]||0) + 1; });
   const inW = rows.filter(r => r.inWarranty === 'Yes').length;
   const td = v => '<td>'+esc(v||'')+'</td>';
+  const hc = HOV_COLS.filter(c => dspExp.hov.includes(c.k));
+  const hcell = (r, i, c) => c.k === 'n' ? '<td class="hn">'+(i+1)+'</td>'
+    : c.k === 'check' ? '<td class="hck"><span class="hbox"></span></td>'
+    : c.k === 'notes' ? '<td class="hnotes"></td>'
+    : '<td'+(c.mono ? ' class="mono"' : c.k === 'warranty' ? ' class="hnw"' : '')+'>'+esc((c.k === 'warranty' ? (r.warrantyCmdb || r.warrantyLabel) : r[c.k]) || '')+'</td>';
   let h = '<div class="hov"><h1>IT Asset Disposal Handover</h1>'+
     '<table class="meta"><tr><td>Month</td>'+td(month)+'<td>Printed</td>'+td(new Date().toLocaleString())+'</tr>'+
     '<tr><td>Site</td>'+td(meta.site)+'<td>Vendor</td>'+td(meta.vendor)+'</tr>'+
     '<tr><td>Reference</td>'+td(meta.ref)+'<td>Boxes</td>'+td(boxes.join(', '))+'</tr>'+
     '<tr><td>Total devices</td><td><b>'+rows.length+'</b></td><td>Under warranty</td>'+td(String(inW))+'</tr></table>'+
-    '<h2>Summary by model</h2><table><thead><tr><th>Model</th><th style="width:20%">Devices</th></tr></thead><tbody>'+
-    Object.keys(byModel).sort().map(m => '<tr>'+td(m)+td(String(byModel[m]))+'</tr>').join('')+'</tbody></table>'+
-    '<h2>Devices</h2><table><thead><tr><th>#</th><th>Box</th><th>Serial number</th><th>Asset tag</th><th>Part number</th><th>Model</th><th>Warranty</th></tr></thead><tbody>'+
-    rows.map((r, i) => '<tr><td>'+(i+1)+'</td>'+td(r.box)+'<td class="mono">'+esc(r.serial)+'</td><td class="mono">'+esc(r.asset)+'</td><td class="mono">'+esc(r.part)+'</td>'+td(r.model)+td(r.warrantyCmdb || r.warrantyLabel)+'</tr>').join('')+
+    (dspExp.hovSummary ? '<h2>Summary by model</h2><table><thead><tr><th>Model</th><th style="width:20%">Devices</th></tr></thead><tbody>'+
+    Object.keys(byModel).sort().map(m => '<tr>'+td(m)+td(String(byModel[m]))+'</tr>').join('')+'</tbody></table>' : '')+
+    '<h2>Devices</h2><table><thead><tr>'+hc.map(c => '<th'+(c.k === 'check' ? ' class="hck"' : c.k === 'notes' ? ' class="hnotes"' : c.k === 'n' ? ' class="hn"' : '')+'>'+esc(c.t)+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map((r, i) => '<tr>'+hc.map(c => hcell(r, i, c)).join('')+'</tr>').join('')+
     '</tbody></table>'+
     '<div class="sigs">'+
       '<div class="sig"><b>Released by (company)</b><div class="sl"></div><div class="sc">Name</div><div class="sl"></div><div class="sc">Signature</div><div class="sl"></div><div class="sc">Date</div></div>'+
@@ -4835,6 +4936,7 @@ function dspBuildHandover(month, box){
 }
 $('btnDspPrint').onclick = () => {
   const {month, box} = dspSel();
+  if (!dspExp.hov.includes('serial') && !dspExp.hov.includes('asset')) return toast('Handover sheet: choose Serial number or Asset tag in "Choose columns"', true, 5000);
   const hv = dspBuildHandover(month, box);
   if (!hv.count) return toast('No disposal devices to print', true);
   $('printDisposal').innerHTML = hv.html;
