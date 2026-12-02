@@ -2,13 +2,35 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.22.0
+  APP VERSION: 1.23.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.23.0 (2026-12-03) - Shared data, Refresh, and a Disposal page that opens on the data.
+                        SHARED DATA: everything the Manager keeps (boxes, months, counts,
+                        Decommissioned marks, ServiceNow index) is also written to
+                        Data > Manager > manager-data.json, so every computer that connects the
+                        same Data folder works on the same data. The first computer shares with
+                        "Share my data"; the others load it by themselves. Each change is
+                        written to the file (needs "Allow saving"), and the file is checked
+                        when the page opens, every 30 seconds and on Refresh: a newer version
+                        saved by someone else is loaded when nothing changed here. When both
+                        sides changed, nothing is merged or overwritten silently: the bar asks
+                        which version to keep. An unreadable file (still syncing) is never
+                        overwritten. One person editing at a time is assumed. Erase all data
+                        clears this computer only. Column choices, filters and batch size stay
+                        per browser.
+                        REFRESH (folder bar and menu): loads the shared data, then reads the
+                        scanner files and ServiceNow exports of the current month from
+                        PhysicalCount, Disposal and ServiceNow, in one click.
+                        DISPOSAL: the page opens on the data: totals, export buttons and the
+                        device table. The guided steps (bring in files, ServiceNow data,
+                        review) moved to a second view, "Load and check", whose label says when
+                        something there needs attention. "Columns" shows how many are chosen;
+                        its details open only on demand.
   v1.22.0 (2026-12-02) - Disposal report: choose what goes into the file. Step 4 has "Choose
                         columns": tick the columns to export (Excel and CSV), All columns /
                         None, and two options: keep or drop the summary rows at the top and the
@@ -537,6 +559,21 @@
   .asbatch input[type=number]{width:86px;padding:7px 8px;font-size:13px}
   .asbatch select{padding:7px 8px;font-size:13px}
   .astable tr.aspend td{background:#FFF6E0}
+  /* v1.23.0: shared data line, Refresh, Disposal views */
+  .dfshare{margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+  .dfshare.warn{color:#6B4500}
+  .dfshare.err{color:var(--err)}
+  .dfshare .shtext{flex:1 1 320px;min-width:0}
+  .siderefresh{margin-top:auto;border:1px solid #2A3745;background:transparent;color:var(--side-ink);border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit;font-size:13px;font-weight:600;text-align:left}
+  .siderefresh:hover{background:#18222D}
+  .siderefresh:disabled{opacity:.6;cursor:default}
+  .side .sidefolder{margin-top:8px}
+  @media (max-width:900px){ .siderefresh{margin-top:0} .side .sidefolder{margin-top:0} }
+  .dvtabs{display:flex;gap:4px}
+  .dvtabs button{border:1px solid var(--border);background:var(--card);color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:8px 14px;border-radius:9px;cursor:pointer}
+  .dvtabs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .dvbadge{margin-left:8px;font-size:11.5px;font-weight:700;background:#FFE4D3;color:#5A2406;padding:1px 8px;border-radius:999px}
+  .dvtabs button.on .dvbadge{background:#fff;color:var(--ink)}
   .dspexp{margin-top:10px;font-size:13px}
   .dspexp h4{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:12px 0 0}
   .dspcolgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 14px;margin-top:8px}
@@ -568,7 +605,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.22.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.23.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -586,6 +623,7 @@
     <div class="navsep"></div>
     <button class="quiet" data-tab="backup"><span class="nl">Backup</span></button>
   </nav>
+  <button class="siderefresh" id="sideRefresh" title="Loads the shared data and reads the folders of the current month">Refresh from folder</button>
   <button class="sidefolder" id="sideFolder"><span class="dot"></span><span><b id="sideFolderT">Data folder</b><small id="sideFolderS">not connected</small></span></button>
 </aside>
 <div class="wrap">
@@ -605,8 +643,17 @@
         <button class="btn small ghost" id="btnDfKeep" style="display:none">Keep this folder</button>
         <button class="btn small ghost" id="btnDfCopy" style="display:none">Copy path</button>
         <button class="btn small ghost" id="btnDfWrite" style="display:none">Allow saving</button>
+        <button class="btn small ghost" id="btnDfReload" style="display:none" title="Loads the shared data and reads the scanner files and ServiceNow exports of the current month">Refresh</button>
         <button class="btn small ghost" id="btnDfMap" style="display:none">Folder map</button>
       </div>
+    </div>
+    <div class="dfshare" id="dfShare" style="display:none">
+      <span class="shtext" id="shText"></span>
+      <button class="btn small" id="btnShShare" style="display:none">Share my data</button>
+      <button class="btn small" id="btnShTheirs" style="display:none">Use the shared data</button>
+      <button class="btn small ghost" id="btnShMine" style="display:none">Keep mine for everyone</button>
+      <button class="btn small ghost" id="btnShBackup" style="display:none">Save a backup of mine first</button>
+      <button class="btn small ghost" id="btnShRetry" style="display:none">Try again</button>
     </div>
     <div class="dfnote" id="dfNote"></div>
     <div class="dfmap" id="dfMap" style="display:none">
@@ -614,7 +661,7 @@
         <div class="row">
           <b>Folder map</b>
           <label class="f">Month</label><select id="dfMapMonthSel"></select>
-          <button class="btn small ghost" id="btnDfRefresh">Refresh</button>
+          <button class="btn small ghost" id="btnDfRefresh">Reload map</button>
         </div>
         <div class="row">
           <button class="btn small" id="btnDfCreate">Create missing folders</button>
@@ -851,100 +898,104 @@
 
   <!-- ================= DISPOSAL ================= -->
   <div class="panel" id="panel-disposal">
-    <div class="card">
-      <div class="row" style="justify-content:space-between;align-items:flex-start">
-        <div style="flex:1;min-width:260px">
-          <h2>Disposal</h2>
-          <p class="hint" style="margin:0">Four steps, top to bottom. Everything for this disposal lives in one folder: <span class="pathchip" id="dspHomePath">Data › Disposal › YYYY-MM</span></p>
+    <div class="card" style="padding-top:12px;padding-bottom:12px">
+      <div class="row" style="justify-content:space-between">
+        <div class="dvtabs" id="dspTabs" role="tablist" aria-label="Disposal views">
+          <button class="on" data-dv="data" role="tab" aria-selected="true">Devices</button>
+          <button data-dv="setup" role="tab" aria-selected="false">Load and check<span class="dvbadge" id="dspSetupBadge" style="display:none"></span></button>
         </div>
         <div class="row">
           <label class="f">Month</label><select id="dspMonthSel"></select>
           <label class="f">Box</label><select id="dspBoxSel"></select>
         </div>
       </div>
-      <ol class="steps">
-        <li class="step" id="dspStep1">
-          <span class="stepn">1</span>
-          <div class="stepbody">
-            <div class="steptitle">Bring in the scanner files</div>
-            <div class="stepstatus" id="dspS1"></div>
-            <div class="stephelp" id="dspS1help"></div>
-            <div class="row">
-              <button class="btn small" id="btnDspLoadFolder">Load from the Data folder</button>
-              <button class="btn small ghost" id="btnDspPickCsv">Choose CSV files…</button>
-              <input type="file" id="fileDspCsv" accept=".csv,text/csv" multiple hidden>
-            </div>
-            <div class="stepresult" id="dspLoadResult"></div>
+    </div>
+    <div id="dspViewData">
+      <div class="stats" id="dspStats"></div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <button class="btn small" id="btnDspExcel">Export Excel</button>
+            <button class="btn ghost small" id="btnDspCsv">Export CSV</button>
+            <button class="btn ghost small" id="btnDspPrint">Print handover sheet</button>
+            <button class="btn small ghost" id="btnDspCols" aria-expanded="false">Columns</button>
           </div>
-        </li>
-        <li class="step" id="dspStep2">
-          <span class="stepn">2</span>
-          <div class="stepbody">
-            <div class="steptitle">Add the ServiceNow data</div>
-            <div class="stepstatus" id="dspS2"></div>
-            <div class="stephelp" id="dspS2help"></div>
-            <div class="row">
-              <button class="btn small ghost" id="btnDspPickSn">Choose ServiceNow export…</button>
-              <input type="file" id="fileDspSn" accept=".csv,.xlsx,.xls" hidden>
-              <button class="btn small ghost" id="btnDspPickDp">Choose "Pending disposal" export…</button>
-              <input type="file" id="fileDspDp" accept=".csv,.xlsx,.xls" hidden>
-            </div>
+          <label class="f" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="dspOnlyFlags"> Only rows that need attention</label>
+        </div>
+        <div class="dspexp" id="dspExpPanel" style="display:none">
+          <p class="hint" id="dspExpSummary" style="margin:0"></p>
+          <p class="hint" id="dspSaveInfo" style="margin:4px 0 0"></p>
+          <h4>Excel and CSV file</h4>
+          <div class="dspcolgrid" id="dspColList"></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn small ghost" id="btnDspColsAll">All columns</button>
+            <button class="btn small ghost" id="btnDspColsNone">None</button>
           </div>
-        </li>
-        <li class="step" id="dspStep3">
-          <span class="stepn">3</span>
-          <div class="stepbody">
-            <div class="steptitle">Review what needs attention</div>
-            <div class="stepstatus" id="dspS3"></div>
-            <div class="row"><button class="btn small ghost" id="btnDspShowFlags">Show only rows that need attention</button></div>
+          <label style="margin-top:8px"><input type="checkbox" id="dspExpTop"> Excel file: summary rows at the top and the "By model" sheet (untick for a plain table that starts at row 1)</label>
+          <label>File name ending (optional) <input type="text" id="dspExpSuffix" placeholder="e.g. vendor" style="width:150px" maxlength="30"></label>
+          <h4>Handover sheet (print)</h4>
+          <div class="dspcolgrid" id="dspHovList"></div>
+          <label><input type="checkbox" id="dspHovSummary"> Summary by model above the device list</label>
+          <div class="row" style="margin-top:8px">
+            <label class="f">Vendor</label><input type="text" id="dspVendor" style="width:200px" autocomplete="off">
+            <label class="f">Pickup / reference no.</label><input type="text" id="dspRef" style="width:180px" autocomplete="off">
+            <label class="f">Site</label><input type="text" id="dspSite" style="width:140px" autocomplete="off">
           </div>
-        </li>
-        <li class="step" id="dspStep4">
-          <span class="stepn">4</span>
-          <div class="stepbody">
-            <div class="steptitle">Export the report</div>
-            <div class="stepstatus" id="dspS4"></div>
-            <div class="row">
-              <button class="btn small" id="btnDspExcel">Export Excel</button>
-              <button class="btn ghost small" id="btnDspCsv">Export CSV</button>
-              <button class="btn ghost small" id="btnDspPrint">Print handover sheet (optional)</button>
+        </div>
+        <div id="dspTableWrap" class="dspwrap" style="margin-top:12px"></div>
+      </div>
+    </div>
+    <div id="dspViewSetup" style="display:none">
+      <div class="card">
+        <p class="hint" style="margin:0">Where the files of this disposal live: <span class="pathchip" id="dspHomePath">Data › Disposal › YYYY-MM</span>. <b>Refresh</b> in the bar at the top reads them all; the steps below do the same one by one.</p>
+        <ol class="steps">
+          <li class="step" id="dspStep1">
+            <span class="stepn">1</span>
+            <div class="stepbody">
+              <div class="steptitle">Bring in the scanner files</div>
+              <div class="stepstatus" id="dspS1"></div>
+              <div class="stephelp" id="dspS1help"></div>
+              <div class="row">
+                <button class="btn small" id="btnDspLoadFolder">Load from the Data folder</button>
+                <button class="btn small ghost" id="btnDspPickCsv">Choose CSV files…</button>
+                <input type="file" id="fileDspCsv" accept=".csv,text/csv" multiple hidden>
+              </div>
+              <div class="stepresult" id="dspLoadResult"></div>
             </div>
-            <div class="dspexp">
-              <div class="row"><span id="dspExpSummary"></span><button class="btn small ghost" id="btnDspCols" aria-expanded="false">Choose columns</button></div>
-              <div id="dspExpPanel" style="display:none">
-                <h4>Excel and CSV file</h4>
-                <div class="dspcolgrid" id="dspColList"></div>
-                <div class="row" style="margin-top:8px">
-                  <button class="btn small ghost" id="btnDspColsAll">All columns</button>
-                  <button class="btn small ghost" id="btnDspColsNone">None</button>
-                </div>
-                <label style="margin-top:8px"><input type="checkbox" id="dspExpTop"> Excel file: summary rows at the top and the "By model" sheet (untick for a plain table that starts at row 1)</label>
-                <label>File name ending (optional) <input type="text" id="dspExpSuffix" placeholder="e.g. vendor" style="width:150px" maxlength="30"></label>
-                <h4>Handover sheet (print)</h4>
-                <div class="dspcolgrid" id="dspHovList"></div>
-                <label><input type="checkbox" id="dspHovSummary"> Summary by model above the device list</label>
+          </li>
+          <li class="step" id="dspStep2">
+            <span class="stepn">2</span>
+            <div class="stepbody">
+              <div class="steptitle">Add the ServiceNow data</div>
+              <div class="stepstatus" id="dspS2"></div>
+              <div class="stephelp" id="dspS2help"></div>
+              <div class="row">
+                <button class="btn small ghost" id="btnDspPickSn">Choose ServiceNow export…</button>
+                <input type="file" id="fileDspSn" accept=".csv,.xlsx,.xls" hidden>
+                <button class="btn small ghost" id="btnDspPickDp">Choose "Pending disposal" export…</button>
+                <input type="file" id="fileDspDp" accept=".csv,.xlsx,.xls" hidden>
               </div>
             </div>
-          </div>
-        </li>
-      </ol>
-    </div>
-    <div class="stats" id="dspStats"></div>
-    <div class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <h2 style="margin:0">Devices</h2>
-        <label class="f" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="dspOnlyFlags"> Only rows that need attention</label>
+          </li>
+          <li class="step" id="dspStep3">
+            <span class="stepn">3</span>
+            <div class="stepbody">
+              <div class="steptitle">Review what needs attention</div>
+              <div class="stepstatus" id="dspS3"></div>
+              <div class="row"><button class="btn small ghost" id="btnDspShowFlags">Show only rows that need attention</button></div>
+            </div>
+          </li>
+          <li class="step" id="dspStep4">
+            <span class="stepn">4</span>
+            <div class="stepbody">
+              <div class="steptitle">Export the report</div>
+              <div class="stepstatus" id="dspS4"></div>
+              <div class="row"><button class="btn small ghost" id="btnDspGoData">Go to Devices to export</button></div>
+            </div>
+          </li>
+        </ol>
       </div>
-      <div id="dspTableWrap" class="dspwrap"></div>
     </div>
-    <details class="card">
-      <summary style="cursor:pointer;font-weight:600">Handover details (optional, only used on the printed handover sheet)</summary>
-      <div class="row" style="margin-top:10px">
-        <label class="f">Vendor</label><input type="text" id="dspVendor" style="width:200px" autocomplete="off">
-        <label class="f">Pickup / reference no.</label><input type="text" id="dspRef" style="width:180px" autocomplete="off">
-        <label class="f">Site</label><input type="text" id="dspSite" style="width:140px" autocomplete="off">
-      </div>
-    </details>
   </div>
 
   <!-- ================= RESTOCK ================= -->
@@ -1105,7 +1156,7 @@
   <div class="panel" id="panel-backup">
     <div class="card">
       <h2>Backup & restore</h2>
-      <p class="hint">All data (registry, months, photos, cost center) is stored in this browser only, under this instance's own storage. Export a JSON backup regularly.</p>
+      <p class="hint">All data (registry, months, photos, cost center) is kept in this browser. With a Data folder connected it is also written to <b>Data &rsaquo; Manager &rsaquo; manager-data.json</b>, which every computer using the same folder loads. A JSON backup is still worth exporting now and then.</p>
       <div class="row">
         <button class="btn" id="btnBackup">Export backup (JSON)</button>
         <button class="btn ghost" id="btnRestore">Restore from backup</button>
@@ -1186,7 +1237,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.22.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.23.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1232,9 +1283,11 @@ function load(){
   return s;
 }
 function save(){
-  try{ localStorage.setItem(KEY, JSON.stringify(state)); }
+  let json = '';
+  try{ json = JSON.stringify(state); localStorage.setItem(KEY, json); }
   catch(e){ toast('Storage full — remove some photos or export a backup', true); }
   renderNavCounts();
+  try{ if (json) shLocalChanged(json); }catch(e){ /* called before the shared-data code is set up */ }
 }
 // totals next to the menu items (current month). Safe to call at any time, also before the page is fully set up.
 function renderNavCounts(){
@@ -4265,6 +4318,8 @@ function dfRender(){
   show('btnDfGrant', sup && !!ccDirHandle && !dfPending && dfPerm === 'prompt');
   show('btnDfWrite', !dfPending && dfPerm === 'read');
   show('btnDfMap', !dfPending && dfReady());
+  show('btnDfReload', sup && !!ccDirHandle && !dfPending);
+  shKick(); shRender();
   show('btnDfHomeCreate', sup && !!dfPending);
   show('btnDfKeep', sup && other && dfReady());
   show('btnDfCopy', sup && !!H && (!ccDirHandle || other || !!dfPending));
@@ -4409,6 +4464,168 @@ async function dfSaveFile(parts, name, blob){
   const w = await fh.createWritable();
   await w.write(blob); await w.close();
 }
+
+/* ================= shared data (v1.23.0) =================
+   The whole state is also kept in Data/Manager/manager-data.json so every computer that connects the same Data folder works
+   on the same data. This browser remembers which revision of the file its data is based on (SH_KEY: revision id + hash of the
+   data at that moment). Rules: the file is newer and nothing changed here -> load it; something changed here and the file is
+   still the revision we started from -> write it; both changed -> ask. Nothing is merged, and a file that cannot be read is
+   never overwritten. One person editing at a time is assumed: OneDrive needs seconds to minutes to carry a change over. */
+const SH_DIR = ['Manager'], SH_FILE = 'manager-data.json';
+const SH_KEY = KEY + '-shared';
+let shBase = null; try{ shBase = JSON.parse(localStorage.getItem(SH_KEY) || 'null'); }catch(e){ shBase = null; }
+let shStatus = 'off';        // off | nofile | ok | pending (changes here, saving not allowed yet) | saving | conflict | error
+let shInfo = null;           // {id, by, at} of the file as last read or written
+let shError = '', shBusy = false, shAgain = false, shTimer = null, shHandleRef = null, shPermRef = '', shFileSig = '';
+const shHash = t => { let h = 2166136261; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ':' + t.length; };
+let shLocalHash = shHash(JSON.stringify(state));
+function shLocalChanged(json){ shLocalHash = shHash(json); if (ccDirHandle) shSchedule(1500); }
+function shSchedule(ms){ clearTimeout(shTimer); shTimer = setTimeout(() => { shSync(); }, ms == null ? 1500 : ms); }
+function shSetBase(b){ shBase = b; try{ b ? localStorage.setItem(SH_KEY, JSON.stringify(b)) : localStorage.removeItem(SH_KEY); }catch(e){} }
+function shForget(){ clearTimeout(shTimer); shSetBase(null); shInfo = null; shStatus = 'off'; shError = ''; shFileSig = ''; shLocalHash = shHash(JSON.stringify(state)); shRender(); }
+const shHasData = () => Object.keys(state.registry || {}).length > 0 || Object.values(state.months || {}).some(m => Object.keys((m && m.counts) || {}).length > 0);
+function shWho(){ const m = DF_HOME ? /[\\/]Users[\\/]([^\\/]+)/i.exec(DF_HOME.dir) : null; return m ? m[1] : 'another computer'; }
+const shDirty = () => !shBase || shBase.hash !== shLocalHash;
+// reads the shared file. null = it does not exist. {same:true} = unchanged since the last look (only when sameSig is passed)
+async function shRead(sameSig){
+  let dir = ccDirHandle, fh;
+  try{ for (const p of SH_DIR) dir = await dir.getDirectoryHandle(p); fh = await dir.getFileHandle(SH_FILE); }
+  catch(e){ if (e && e.name === 'NotFoundError') return null; throw e; }
+  const file = await fh.getFile(), sig = file.lastModified + ':' + file.size;
+  if (sameSig && sig === sameSig) return {same:true, sig};
+  const text = file.text ? await file.text() : await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsText(file); });
+  let doc; try{ doc = JSON.parse(text); }catch(e){ throw new Error('the shared file is incomplete or damaged; OneDrive may still be syncing it'); }
+  if (!doc || doc.app !== 'inventory-manager' || !doc.id || !doc.state || !(doc.state.registry || doc.state.boxes)) throw new Error('the file in ' + dfRootName() + ' › Manager is not Manager data');
+  return {id: String(doc.id), by: String(doc.savedBy || ''), at: String(doc.savedAt || ''), state: doc.state, sig};
+}
+// one pass of the rules above. o.create: first share; o.force: 'mine' | 'theirs' (answer to a conflict); o.poll: timer, may skip an unchanged file
+async function shSync(o){
+  o = o || {};
+  if (shBusy){ shAgain = true; return 'busy'; }
+  if (!ccDirHandle || dfPending || !dfReady()){ shStatus = 'off'; shRender(); return 'off'; }
+  shBusy = true; shAgain = false;
+  let out = 'ok';
+  try{
+    const f = await shRead(o.poll && shStatus === 'ok' && !shDirty() ? shFileSig : '');
+    const write = async () => {
+      if (dfPerm !== 'readwrite'){ shStatus = 'pending'; return 'pending'; }      // never ask Chrome from a timer: the bar offers "Allow saving"
+      shStatus = 'saving'; shRender();
+      const local = JSON.stringify(state), lh = shHash(local);
+      const id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), at = new Date().toISOString(), by = shWho();
+      const text = '{"app":"inventory-manager","format":1,"id":' + JSON.stringify(id) + ',"savedAt":' + JSON.stringify(at) + ',"savedBy":' + JSON.stringify(by) + ',"appVersion":' + JSON.stringify(APP_VERSION) + ',"state":' + local + '}';
+      await dfSaveFile(SH_DIR, SH_FILE, new Blob([text], {type:'application/json'}));
+      shLocalHash = lh; shSetBase({id, hash: lh, by, at}); shInfo = {id, by, at}; shFileSig = ''; shStatus = 'ok';
+      return 'pushed';
+    };
+    const adopt = () => {
+      localStorage.setItem(KEY, JSON.stringify(f.state));
+      const keep = viewedMonth;
+      state = load(); viewedMonth = (keep && state.months[keep]) ? keep : null;
+      shLocalHash = shHash(JSON.stringify(state));
+      shSetBase({id: f.id, hash: shLocalHash, by: f.by, at: f.at}); shFileSig = f.sig; shStatus = 'ok';
+      renderAll();
+      return 'pulled';
+    };
+    if (f && f.same){ out = 'ok'; }
+    else if (!f){
+      shInfo = null; shFileSig = '';
+      if (o.create || o.force === 'mine') out = await write();
+      else { shStatus = 'nofile'; out = 'nofile'; }
+    } else {
+      shInfo = {id: f.id, by: f.by, at: f.at};
+      if (o.force === 'theirs') out = adopt();
+      else if (o.force === 'mine') out = await write();
+      else if (shBase && shBase.id === f.id){ shFileSig = f.sig; if (shDirty()) out = await write(); else { shStatus = 'ok'; out = 'ok'; } }
+      else if (shHash(JSON.stringify(f.state)) === shLocalHash){ shSetBase({id: f.id, hash: shLocalHash, by: f.by, at: f.at}); shFileSig = f.sig; shStatus = 'ok'; out = 'ok'; }
+      else if (!shDirty() || !shHasData()) out = adopt();          // nothing of our own to lose
+      else { shStatus = 'conflict'; out = 'conflict'; }
+    }
+    shError = '';
+  }catch(e){ shStatus = 'error'; shError = (e && e.name === 'NoModificationAllowedError') ? 'the file is in use by another program' : ((e && e.message) || String(e)); out = 'error'; }
+  shBusy = false; shRender();
+  if (shAgain){ shAgain = false; shSchedule(300); }
+  return out;
+}
+// called from dfRender: a new folder or a new permission means the shared file has to be looked at again
+function shKick(){
+  const perm = dfPending ? 'pending' : dfPerm;
+  if (ccDirHandle === shHandleRef && perm === shPermRef) return;
+  shHandleRef = ccDirHandle; shPermRef = perm;
+  if (!ccDirHandle || dfPending || !dfReady()){ shStatus = 'off'; return; }
+  shSchedule(60);
+}
+function shRender(){
+  const el = $('dfShare'); if (!el) return;
+  const on = shStatus !== 'off' && !!ccDirHandle && !dfPending && dfReady();
+  el.style.display = on ? '' : 'none';
+  const show = (id, v) => { $(id).style.display = (on && v) ? '' : 'none'; };
+  const who = i => i ? '<b>' + esc(i.by || 'someone') + '</b>' + (i.at ? ' · ' + esc(new Date(i.at).toLocaleString()) : '') : '';
+  const file = '<span class="pathchip">' + esc(dfRootName() + ' › Manager › ' + SH_FILE) + '</span>';
+  let cls = '', t = '';
+  if (shStatus === 'ok') t = '<b>Shared data: up to date</b> · last saved by ' + who(shInfo);
+  else if (shStatus === 'saving') t = '<b>Shared data: saving</b>';
+  else if (shStatus === 'pending'){ cls = 'warn'; t = '<b>Shared data: the changes on this computer are not shared yet.</b> Click <b>Allow saving</b> so they are written to ' + file + '.'; }
+  else if (shStatus === 'nofile'){
+    if (shHasData()){ cls = 'warn'; t = '<b>Shared data: not in this folder yet.</b> Click <b>Share my data</b> to write what this computer has to ' + file + '. The other computers then load it by themselves.'; }
+    else t = '<b>Shared data: none in this folder yet.</b> The first computer that has data shares it from here.';
+  }
+  else if (shStatus === 'conflict'){
+    cls = 'err';
+    t = (shBase ? '<b>Shared data: changed on two computers.</b> ' + who(shInfo) + ' saved a newer version, and this computer has changes that were not shared.'
+                : '<b>Shared data: this computer has its own data.</b> The folder already has shared data, saved by ' + who(shInfo) + '.') + ' Choose which one to keep; nothing was overwritten.';
+  }
+  else if (shStatus === 'error'){ cls = 'warn'; t = '<b>Shared data: could not be read or saved</b> (' + esc(shError) + '). Nothing was overwritten.'; }
+  el.className = 'dfshare' + (cls ? ' ' + cls : '');
+  $('shText').innerHTML = t;
+  show('btnShShare', shStatus === 'nofile' && shHasData());
+  show('btnShTheirs', shStatus === 'conflict'); show('btnShMine', shStatus === 'conflict'); show('btnShBackup', shStatus === 'conflict');
+  show('btnShRetry', shStatus === 'error');
+}
+$('btnShShare').onclick = async () => {
+  if (!(await dfTryWrite())) return toast('Saving was not allowed: Chrome needs "Save changes" to write the shared data', true, 5000);
+  const r = await shSync({create:true});
+  toast(r === 'pushed' ? 'Shared. The other computers load it when they open the page or click Refresh' : r === 'conflict' ? 'Another computer shared its data first: choose which one to keep' : 'Not shared: ' + (shError || r), r !== 'pushed', 6000);
+};
+$('btnShTheirs').onclick = async () => {
+  if (!confirm('Replace the data on this computer with the shared data' + (shInfo && shInfo.by ? ' saved by ' + shInfo.by : '') + '?\n\nChanges made only on this computer are lost. Use "Save a backup of mine first" to keep a copy.')) return;
+  const r = await shSync({force:'theirs'});
+  toast(r === 'pulled' ? 'Shared data loaded' : 'Could not load the shared data: ' + (shError || r), r !== 'pulled', 5000);
+};
+$('btnShMine').onclick = async () => {
+  if (!confirm('Replace the shared data' + (shInfo && shInfo.by ? ' saved by ' + shInfo.by : '') + ' with the data on this computer?\n\nEvery computer using this folder gets this version.')) return;
+  if (!(await dfTryWrite())) return toast('Saving was not allowed: Chrome needs "Save changes" to write the shared data', true, 5000);
+  const r = await shSync({force:'mine'});
+  toast(r === 'pushed' ? 'Your data is now the shared data' : 'Not saved: ' + (shError || r), r !== 'pushed', 5000);
+};
+$('btnShBackup').onclick = () => $('btnBackup').click();
+$('btnShRetry').onclick = () => shSync({manual:true});
+setInterval(() => { if (document.visibilityState !== 'hidden' && ccDirHandle && dfReady() && shStatus !== 'conflict') shSync({poll:true}); }, 30000);
+window.addEventListener('focus', () => { if (ccDirHandle && dfReady() && shStatus !== 'conflict' && shStatus !== 'off') shSchedule(400); });
+
+/* ---- Refresh: shared data first, then the files of the current month ---- */
+let dfRefreshing = false;
+async function dfRefresh(){
+  if (dfRefreshing) return;
+  if (!ccSupported()) return toast('Folder connect needs Chrome or Edge on a computer', true);
+  if (!ccDirHandle) return dfConnect();
+  dfRefreshing = true; $('btnDfReload').disabled = $('sideRefresh').disabled = true;
+  try{
+    await dfEnsureRead();
+    clearTimeout(shTimer);
+    const sh = await shSync({manual:true});
+    if (sh === 'conflict'){ dfFlash(); return toast('Shared data changed on two computers: choose which one to keep in the bar at the top. The folders were not read.', true, 7000); }
+    const month = state.current, res = await impAutoload(month);
+    const shMsg = {pulled: 'shared data loaded' + (shInfo && shInfo.by ? ' (saved by ' + shInfo.by + ')' : ''), pushed: 'your changes shared', ok: 'shared data up to date',
+      nofile: 'no shared data in the folder yet', pending: 'your changes are not shared yet (Allow saving)', error: 'shared data could not be read', busy: 'shared data is being saved'}[sh] || '';
+    const files = !res ? 'the folders could not be read'
+      : (res.pcImported || res.snLoaded || res.dpRows) ? [res.pcImported ? res.pcImported + ' scanner file' + (res.pcImported === 1 ? '' : 's') : '', res.snLoaded ? 'ServiceNow export' : '', res.dpRows ? 'disposal list' : ''].filter(Boolean).join(' + ') + ' read'
+      : 'no files for ' + month + ' in the folders';
+    toast('Refreshed ' + month + ': ' + shMsg + ' · ' + files + ((res && res.errors.length) ? ' · ' + res.errors.length + ' file(s) could not be read' : ''), !res || sh === 'error' || sh === 'pending' || !!(res && res.errors.length), 7000);
+  }catch(e){ toast('Refresh failed: ' + ((e && e.message) || e), true, 6000); }
+  finally{ dfRefreshing = false; $('btnDfReload').disabled = $('sideRefresh').disabled = false; }
+}
+$('btnDfReload').onclick = dfRefresh;
+$('sideRefresh').onclick = dfRefresh;
 
 /* ---- folder map: what goes where, and what is there right now ---- */
 function dfMapDefs(m){
@@ -4655,7 +4872,7 @@ function renderDisposal(){
 
   const shown = $('dspOnlyFlags').checked ? rows.filter(r => r.flags.length) : rows;
   if (!boxes.length){
-    $('dspTableWrap').innerHTML = '<div class="empty">No disposal boxes in '+month+'. Tick "Disposal box" on the phone scanner when starting the box, or open a box and set "Disposal box: on".</div>';
+    $('dspTableWrap').innerHTML = '<div class="empty">No disposal boxes in '+month+'. Tick "Disposal box" on the phone scanner when starting the box, or open a box and set "Disposal box: on".<br><button class="btn small" id="btnDspGoSetup" style="margin-top:10px">Load the scanner files</button></div>';
     return;
   }
   if (!shown.length){ $('dspTableWrap').innerHTML = '<div class="empty">'+(rows.length ? 'No rows need attention' : 'These boxes have no devices yet.')+'</div>'; return; }
@@ -4673,6 +4890,18 @@ function renderDisposal(){
   $('dspTableWrap').innerHTML = h + '</tbody></table>';
   document.querySelectorAll('#dspTableWrap tr[data-dspbox]').forEach(tr => tr.onclick = () => openDrawer(tr.dataset.dspbox, month));
 }
+
+/* ---- two views (v1.23.0): the data first, the guided steps on demand ---- */
+let dspView = 'data';
+function dspSetView(v){
+  dspView = v === 'setup' ? 'setup' : 'data';
+  $('dspViewData').style.display = dspView === 'data' ? '' : 'none';
+  $('dspViewSetup').style.display = dspView === 'setup' ? '' : 'none';
+  document.querySelectorAll('#dspTabs button').forEach(b => { const on = b.dataset.dv === dspView; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+}
+document.querySelectorAll('#dspTabs button').forEach(b => b.onclick = () => dspSetView(b.dataset.dv));
+$('btnDspGoData').onclick = () => dspSetView('data');
+$('dspTableWrap').addEventListener('click', e => { if (e.target && e.target.id === 'btnDspGoSetup') dspSetView('setup'); });
 
 /* ---- the 4 guided steps: status of each one, in plain words ---- */
 let dspLoadNote = null;   // {html, warn} result of the last "load" action, shown under step 1
@@ -4718,10 +4947,13 @@ function dspRenderSteps(month, boxes, rows, attn, meta){
   // 4 export
   const ls = meta.lastSaved;
   setStep(4, ls ? 'done' : '');
+  { const todo = !devN ? 'start here' : (attn ? attn+' to review' : (cmdb ? '' : 'ServiceNow data missing'));
+    $('dspSetupBadge').textContent = todo; $('dspSetupBadge').style.display = todo ? '' : 'none'; }
   $('dspS4').innerHTML =
     (ccDirHandle ? 'Saves into '+chip(home+' › Reports')+(dfPerm === 'readwrite' ? '.' : '. Chrome asks once for permission to save ("Save changes").')
                  : 'Saves to the <b>Downloads</b> folder of this computer. Connect the Data folder (bar at the top) to save straight into '+chip(home+' › Reports')+'.')+
     (ls ? '<br>Last saved: <b>'+esc(ls.name)+'</b> in '+chip(ls.where)+' · '+new Date(ls.at).toLocaleString() : '');
+  $('dspSaveInfo').innerHTML = $('dspS4').innerHTML;
 }
 function dspLoadNoteFromFolder(res){
   if (!res) return null;
@@ -4775,6 +5007,7 @@ $('fileDspDp').onchange = () => {
 };
 $('btnDspShowFlags').onclick = () => {
   $('dspOnlyFlags').checked = !$('dspOnlyFlags').checked; renderDisposal();
+  dspSetView('data');
   try{ $('dspTableWrap').scrollIntoView({behavior:'smooth', block:'start'}); }catch(e){}
 };
 // report goes into Data/Disposal/YYYY-MM/Reports when the folder can be written, else to Downloads; either way the page says where
@@ -4818,7 +5051,7 @@ function dspRenderExp(){
     (dspExp.top ? '' : ' · plain table') + ' · file name <span class="mono">' + esc(dspFileBase()) + '</span>' +
     '<br>Handover sheet: ' + (dspExp.hov.length ? esc(HOV_COLS.filter(c => dspExp.hov.includes(c.k)).map(c => c.t).join(', ')) : '<span class="pill warn">no columns</span>') + (dspExp.hovSummary ? '' : ' · no summary by model');
   $('btnDspCols').setAttribute('aria-expanded', dspExpOpen ? 'true' : 'false');
-  $('btnDspCols').textContent = dspExpOpen ? 'Hide columns' : 'Choose columns';
+  $('btnDspCols').textContent = (dspExpOpen ? 'Hide columns' : 'Columns') + (n === DSP_COLS.length ? '' : ' (' + n + ' of ' + DSP_COLS.length + ')');
   $('dspExpPanel').style.display = dspExpOpen ? '' : 'none';
   if (!dspExpOpen) return;
   $('dspColList').innerHTML = DSP_COLS.map((c, i) => '<label><input type="checkbox" data-dcol="' + i + '"' + (dspExp.cols.includes(c) ? ' checked' : '') + '>' + esc(c) + '</label>').join('');
@@ -4964,6 +5197,7 @@ $('fileRestore').onchange = () => {
       if (!data.registry && !data.boxes) throw 0;
       localStorage.setItem(KEY, JSON.stringify(data));
       state = load(); viewedMonth = null;
+      save();                                        // a restored backup is a change like any other: it goes to the shared data
       renderAll(); toast('Backup restored');
     }catch(e){ toast('Not a valid backup file', true); }
   };
@@ -4980,6 +5214,7 @@ $('btnWipe').onclick = () => {
   try{ localStorage.removeItem(DF_HOME_KEY); }catch(e){}
   ccDirHandle = null; dfPending = null; dfPlace = 'na'; dfMode = ''; dfPerm = 'none'; dfNote = ''; dfMapOpen = false; dfRender();
   state = load(); viewedMonth = null;
+  shForget();                                        // this computer only: the shared file in the folder is left alone
   renderAll(); toast('All data erased — clean slate');
 };
 
