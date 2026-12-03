@@ -2,13 +2,19 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.23.0
+  APP VERSION: 1.23.1
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.23.1 (2026-12-03) - A scanner file found in Data > Disposal > month always makes its box a
+                        disposal box, also when the box was scanned as a normal count (the
+                        file then carries no disposal mark of its own). Moving a file from
+                        PhysicalCount to Disposal and clicking Refresh is now enough to fix a
+                        box scanned in the wrong mode. The file name plays no part; the folder
+                        does. The "Disposal box" button of a box still switches it by hand.
   v1.23.0 (2026-12-03) - Shared data, Refresh, and a Disposal page that opens on the data.
                         SHARED DATA: everything the Manager keeps (boxes, months, counts,
                         Decommissioned marks, ServiceNow index) is also written to
@@ -605,7 +611,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.23.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.23.1</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -1237,7 +1243,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.23.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.23.1';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -2569,9 +2575,9 @@ async function impAutoload(month){
     const dp = await impReadDir('Disposal', month);
     const isScannerCsv = f => { const h=(f.objs[0]?Object.keys(f.objs[0]):[]).map(x=>x.trim().toLowerCase()); return h.includes('box_id') && h.includes('value'); };
     const pcRows=[]; let fromCount=0, fromDisposal=0;
-    const take = f => { for (const r of f.objs){ const o={}; for (const k in r) o[k.trim().toLowerCase()]=r[k]; pcRows.push(o); } };
+    const take = (f, asDisposal) => { for (const r of f.objs){ const o={}; for (const k in r) o[k.trim().toLowerCase()]=r[k]; if (asDisposal) o.disposal = 'true'; pcRows.push(o); } };
     for (const f of pc.files) if (isScannerCsv(f)){ take(f); fromCount++; }
-    for (const f of dp.files) if (isScannerCsv(f)){ take(f); fromDisposal++; }   // scanner CSVs of disposal boxes live in Disposal/
+    for (const f of dp.files) if (isScannerCsv(f)){ take(f, true); fromDisposal++; }   // a scanner CSV kept in Disposal/ is a disposal box, whatever mode it was scanned in
     const pcImported = fromCount + fromDisposal;
     let phone = null;
     if (pcRows.length){
@@ -4631,7 +4637,7 @@ $('sideRefresh').onclick = dfRefresh;
 function dfMapDefs(m){
   return [
     {key:'main', grp:'Counting and disposal', rows:[
-      {p:['Disposal', m], what:'Scanner CSVs of <b>disposal</b> boxes (<code>disposal-'+m+'-BOX.csv</code>) and the ServiceNow "Pending disposal" export', from:'iPhone scanner: Export CSV, then Save to Files. ServiceNow: list export.'},
+      {p:['Disposal', m], what:'Scanner CSVs of <b>disposal</b> boxes (<code>disposal-'+m+'-BOX.csv</code>; any scanner CSV kept here makes its box a disposal box) and the ServiceNow "Pending disposal" export', from:'iPhone scanner: Export CSV, then Save to Files. ServiceNow: list export.'},
       {p:['Disposal', m, 'Reports'], what:'Disposal reports written by this page (Excel / CSV)', from:'Disposal tab, step 4. Nothing to copy here by hand.'},
       {p:['PhysicalCount', m], what:'Scanner CSVs of normal count boxes (<code>inventory-'+m+'-BOX.csv</code>)', from:'iPhone scanner: Export CSV, then Save to Files.'},
       {p:['ServiceNow', m], what:'Main hardware export, e.g. <code>alm_hardware.xlsx</code>', from:'ServiceNow: export of the hardware list.'}
@@ -4919,7 +4925,7 @@ function dspRenderSteps(month, boxes, rows, attn, meta){
   $('dspS1').innerHTML = boxes.length
     ? '<b>'+boxes.length+'</b> disposal box'+(boxes.length>1?'es':'')+', <b>'+devN+'</b> device'+(devN===1?'':'s')+' in '+month
     : 'No disposal boxes in '+month+' yet.';
-  $('dspS1help').innerHTML = 'On the iPhone: start the box with <b>Disposal box</b> ticked, scan, <b>Close box</b>, <b>Export CSV</b>, <b>Save to Files</b> in '+chip(home)+'. Then click the button below'+
+  $('dspS1help').innerHTML = 'On the iPhone: start the box with <b>Disposal box</b> ticked, scan, <b>Close box</b>, <b>Export CSV</b>, <b>Save to Files</b> in '+chip(home)+'. A scanner file kept in that folder always counts as a disposal box, also when the box was scanned as a normal count. Then click the button below'+
     (dfReady() ? '.' : (ccDirHandle ? ' (first click <b>Grant access</b> in the bar at the top).' : ' (first connect the Data folder in the bar at the top), or choose the CSV files by hand.'));
   $('btnDspLoadFolder').textContent = 'Load '+month+' from the Data folder';
   const lr = $('dspLoadResult');
