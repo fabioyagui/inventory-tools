@@ -2,13 +2,33 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.23.1
+  APP VERSION: 1.24.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.24.0 (2026-12-15) - Delivered to the vendor. Disposal devices can be marked as delivered,
+                        so a second lot can be added while the first is already gone.
+                        DISPOSAL PAGE: new filters Status (Still here, the default / Delivered
+                        to vendor / All), Scanned (any date, today, last 7 days, between two
+                        dates) and Lot. "Mark the N listed as delivered" marks exactly what the
+                        table lists, so "everything still here", one box, or everything scanned
+                        up to a date are all one filter and one click; it asks the delivery
+                        date and, optionally, lot name, vendor and reference. "Put back to
+                        Here" and "Undo last mark" reverse it. Totals, the Excel/CSV report and
+                        the handover sheet follow the filters: by default they now cover what
+                        is still here. Table and report gain Vendor status, Delivered on, Lot
+                        and (table) Scanned. The file name gets "-delivered" or "-all" when the
+                        status filter is not Still here.
+                        ELSEWHERE: the menu's Disposal total and the Overview count what is
+                        still here and show delivered separately (tile, month card, chart).
+                        Find a device labels delivered devices and has a "Delivered to vendor"
+                        choice in the Stock filter. A disposal box whose devices were all
+                        delivered is no longer expected in the next monthly count: it is not
+                        reported missing and is not carried over. The mark is kept per serial
+                        (asset tag when there is no serial) in the saved and shared data.
   v1.23.1 (2026-12-03) - A scanner file found in Data > Disposal > month always makes its box a
                         disposal box, also when the box was scanned as a normal count (the
                         file then carries no disposal mark of its own). Moving a file from
@@ -580,6 +600,11 @@
   .dvtabs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
   .dvbadge{margin-left:8px;font-size:11.5px;font-weight:700;background:#FFE4D3;color:#5A2406;padding:1px 8px;border-radius:999px}
   .dvtabs button.on .dvbadge{background:#fff;color:var(--ink)}
+  /* v1.24.0: delivered to the vendor */
+  #dspStats{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+  .dspdel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:12px;padding:8px 8px 8px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface2, #F2F4F6);font-size:14px}
+  .dspdelform{margin-top:10px;padding:12px 14px;border:1px solid #D9A520;border-radius:12px;background:#FFF6E0;display:flex;flex-direction:column;gap:10px;font-size:14px}
+  .dspdelform input{padding:7px 8px;font-size:13px}
   .dspexp{margin-top:10px;font-size:13px}
   .dspexp h4{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:12px 0 0}
   .dspcolgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 14px;margin-top:8px}
@@ -611,7 +636,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.23.1</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.24.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -621,7 +646,7 @@
     <div class="navsep"></div>
     <button data-tab="assets"><span class="nl">Find a device</span><span class="nc" id="navAssets" title="Every device counted this month: in stock + for disposal"></span></button>
     <button data-tab="assets" data-kind="stock"><span class="nl">In stock</span><span class="nc" id="navStock" title="Devices counted this month that are not in a disposal box"></span></button>
-    <button data-tab="disposal"><span class="nl">Disposal</span><span class="nc" id="navDisposal" title="Devices in disposal boxes this month"></span></button>
+    <button data-tab="disposal"><span class="nl">Disposal</span><span class="nc" id="navDisposal" title="Devices in disposal boxes that are still here (not yet delivered to the vendor)"></span></button>
     <div class="navgrp">Planning</div>
     <button class="quiet" data-tab="restock"><span class="nl">Restock</span></button>
     <button class="quiet" data-tab="headcount"><span class="nl">Headcount</span></button>
@@ -697,7 +722,7 @@
     <div class="stats" id="monthStats"></div>
 
     <div class="chartrow">
-      <div class="chartcard"><h3>Devices per month <span class="chleg"><span><i style="background:#2B3A4A"></i>In stock</span><span><i style="background:#F26522"></i>For disposal</span></span></h3><div class="cwrap"><canvas id="chTrend"></canvas></div></div>
+      <div class="chartcard"><h3>Devices per month <span class="chleg"><span><i style="background:#2B3A4A"></i>In stock</span><span><i style="background:#F26522"></i>For disposal</span><span><i style="background:#9AA7B4"></i>Delivered</span></span></h3><div class="cwrap"><canvas id="chTrend"></canvas></div></div>
       <div class="chartcard"><h3>Devices per box · <span id="chBoxMonth"></span> <span class="chleg"><span><i style="background:#2B3A4A"></i>Stock box</span><span><i style="background:#F26522"></i>Disposal box</span><span><i style="background:#9AA7B4"></i>Carried over</span></span></h3><div class="cwrap"><canvas id="chBoxes"></canvas></div></div>
     </div>
 
@@ -765,7 +790,7 @@
     <div class="card">
       <div class="asfilters">
         <input type="text" id="assetSearch" aria-label="Search devices" placeholder="Scan or type: serial, asset tag, box, location, model">
-        <label class="asf">Stock<select id="asKind"><option value="">All devices</option><option value="stock">In stock</option><option value="disposal">For disposal</option></select></label>
+        <label class="asf">Stock<select id="asKind"><option value="">All devices</option><option value="stock">In stock</option><option value="disposal">For disposal</option><option value="delivered">Delivered to vendor</option></select></label>
         <label class="asf">Box<select id="asBox"></select></label>
         <label class="asf">Scanned<select id="asDate"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select></label>
         <label class="asf" id="asFromWrap" style="display:none">From<input type="date" id="asFrom"></label>
@@ -913,6 +938,10 @@
         <div class="row">
           <label class="f">Month</label><select id="dspMonthSel"></select>
           <label class="f">Box</label><select id="dspBoxSel"></select>
+          <label class="f" for="dspStatusSel">Status</label><select id="dspStatusSel"><option value="here">Still here</option><option value="delivered">Delivered to vendor</option><option value="all">All</option></select>
+          <label class="f" id="dspLotLbl" for="dspLotSel" style="display:none">Lot</label><select id="dspLotSel" style="display:none"></select>
+          <label class="f" for="dspDateSel">Scanned</label><select id="dspDateSel"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select>
+          <span class="row" id="dspDateRange" style="display:none"><input type="date" id="dspFrom" aria-label="Scanned from"><span>to</span><input type="date" id="dspTo" aria-label="Scanned to"></span>
         </div>
       </div>
     </div>
@@ -927,6 +956,24 @@
             <button class="btn small ghost" id="btnDspCols" aria-expanded="false">Columns</button>
           </div>
           <label class="f" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="dspOnlyFlags"> Only rows that need attention</label>
+        </div>
+        <div class="dspdel" id="dspDelBar">
+          <span id="dspDelText"></span>
+          <span class="row">
+            <button class="btn small" id="btnDspDeliver">Mark as delivered</button>
+            <button class="btn small ghost" id="btnDspUndeliver" style="display:none">Put back to Here</button>
+            <button class="linkbtn" id="btnDspDelUndo" style="display:none">Undo last mark</button>
+          </span>
+        </div>
+        <div class="dspdelform" id="dspDelForm" style="display:none">
+          <b id="dspDelFormTitle"></b>
+          <div class="row">
+            <label class="f" for="dspDelDate">Delivery date</label><input type="date" id="dspDelDate">
+            <label class="f" for="dspDelLot">Lot name</label><input type="text" id="dspDelLot" style="width:130px" maxlength="40" autocomplete="off">
+            <label class="f" for="dspDelVendor">Vendor</label><input type="text" id="dspDelVendor" style="width:170px" maxlength="60" autocomplete="off">
+            <label class="f" for="dspDelRef">Reference</label><input type="text" id="dspDelRef" style="width:150px" maxlength="60" autocomplete="off">
+          </div>
+          <div class="row"><button class="btn small" id="btnDspDelOk">Mark as delivered</button><button class="btn small ghost" id="btnDspDelCancel">Cancel</button></div>
         </div>
         <div class="dspexp" id="dspExpPanel" style="display:none">
           <p class="hint" id="dspExpSummary" style="margin:0"></p>
@@ -1243,7 +1290,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.23.1';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.24.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1300,13 +1347,12 @@ function renderNavCounts(){
   const set = (id, v) => { const el = document.getElementById(id); if (!el) return; const on = !(v == null || v === ''); el.textContent = on ? v : ''; el.style.display = on ? '' : 'none'; };
   try{
     const cur = countsOf(state.current), reg = Object.keys(state.registry).length;
-    let devices = 0, disposal = 0;
-    for (const id in cur){ const n = cur[id].serials.length; devices += n; if (state.registry[id] && state.registry[id].disposal) disposal += n; }
+    const sp = splitCounts(cur), devices = sp.stock + sp.disposal + sp.delivered;
     set('navMonth', state.current);
     set('navBoxes', reg ? Object.keys(cur).length + '/' + reg : '');
     set('navAssets', devices);
-    set('navStock', devices - disposal);
-    set('navDisposal', disposal || '');
+    set('navStock', sp.stock);
+    set('navDisposal', (sp.disposal + sp.delivered) ? sp.disposal : '');
     let rec = '';
     if (recResult){ const n = recResult.filter(r => ((r.status !== 'matched' && r.status !== 'exempt_storage' && r.status !== 'disposal') || r.used_after_count) && recActive(r)).length; rec = n ? n + ' to check' : 'clear'; }
     set('navRec', rec);
@@ -1367,12 +1413,31 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 });
 
 /* ================= months ================= */
-// devices and boxes of one month, split by the kind of box (a disposal box makes its devices "for disposal")
+/* Delivered to the vendor (v1.24.0): state.delivered[key] = {at:'YYYY-MM-DD', lot, vendor, ref, markedAt, batch}.
+   The key is the serial of the device (asset tag when it has none), the same key the Decommissioned marks use, so the mark
+   follows the device through re-imports and months. Only devices in disposal boxes count as delivered. */
+function devKey(s){
+  const assetOnly = s.type === 'asset', serial = assetOnly ? '' : String(s.value || ''), asset = String(s.assetTag || (assetOnly ? s.value : '') || '');
+  return serial ? norm(serial) : (asset ? 'AT:' + norm(asset) : '');
+}
+function dlvOf(s){ const k = devKey(s); return (k && state.delivered) ? (state.delivered[k] || null) : null; }
+// a disposal box that left the building: every device of its most recent count was delivered
+function boxGone(id){
+  const b = state.registry[id]; if (!b || !b.disposal || !state.delivered) return false;
+  const labels = Object.keys(state.months || {}).sort();
+  for (let i = labels.length - 1; i >= 0; i--){
+    const c = (state.months[labels[i]].counts || {})[id];
+    if (c) return c.serials.length > 0 && c.serials.every(x => dlvOf(x));
+  }
+  return false;
+}
+// devices and boxes of one month, split by the kind of box (a disposal box makes its devices "for disposal");
+// disposal = still here, delivered = already handed to the vendor
 function splitCounts(counts){
-  const o = {stock:0, disposal:0, stockBoxes:0, disposalBoxes:0};
+  const o = {stock:0, disposal:0, delivered:0, stockBoxes:0, disposalBoxes:0};
   for (const id in counts){
     const d = !!(state.registry[id] && state.registry[id].disposal), n = counts[id].serials.length;
-    if (d){ o.disposal += n; o.disposalBoxes++; } else { o.stock += n; o.stockBoxes++; }
+    if (d){ for (const x of counts[id].serials) dlvOf(x) ? o.delivered++ : o.disposal++; o.disposalBoxes++; } else { o.stock += n; o.stockBoxes++; }
   }
   return o;
 }
@@ -1394,13 +1459,14 @@ function renderMonths(){
     const d = diffCounts(cur[id], prev[id]);
     if (d.added || d.removed) changed++;
   }
-  const missing = Object.keys(prev).filter(id => !cur[id]);
+  const missing = Object.keys(prev).filter(id => !cur[id] && !boxGone(id));   // a box delivered to the vendor is not expected back
   const missingVisibleN = missing.filter(id => !(cm().hiddenMissing||[]).includes(id)).length;
   $('monthStats').innerHTML =
     stat(countedBoxes + ' / ' + reg.length, 'Boxes counted', '', sp.disposalBoxes ? sp.stockBoxes + ' stock · ' + sp.disposalBoxes + ' disposal' : '') +
-    stat(items, 'Devices this month', '', 'in stock + for disposal') +
+    stat(items, 'Devices this month', '', 'in stock + for disposal' + (sp.delivered ? ' + delivered' : '')) +
     stat(sp.stock, 'In stock') +
-    stat(sp.disposal, 'For disposal') +
+    stat(sp.disposal, 'For disposal', '', sp.delivered ? 'still here' : '') +
+    (sp.delivered ? stat(sp.delivered, 'Delivered to vendor') : '') +
     stat(carried, 'Carried over') +
     stat(changed, 'Changed vs ' + (prevLabel||'—'), changed? 'warnstat':'') +
     stat(missingVisibleN, 'Missing boxes', missingVisibleN? 'errstat':'');
@@ -1437,7 +1503,7 @@ function renderMonths(){
     return '<div class="folder'+(l===viewedMonth?' activefolder':'')+'" data-month="'+l+'">'+
       '<div class="fbadge">'+(l===state.current?'<span class="pill info">current</span>':(m.closedAt?'<span class="pill gray">closed</span>':''))+'</div>'+
       '<div class="ficon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><div class="flabel">'+l+'</div>'+
-      '<div class="fmeta">'+bx+' box(es) · '+it+' device(s)</div>'+(fs.disposal ? '<div class="fmeta">'+fs.stock+' in stock · '+fs.disposal+' for disposal</div>' : '')+'</div>';
+      '<div class="fmeta">'+bx+' box(es) · '+it+' device(s)</div>'+((fs.disposal || fs.delivered) ? '<div class="fmeta">'+fs.stock+' in stock · '+fs.disposal+' for disposal'+(fs.delivered ? ' · '+fs.delivered+' delivered' : '')+'</div>' : '')+'</div>';
   }).join('');
   document.querySelectorAll('[data-month]').forEach(f => f.onclick = () => {
     viewedMonth = (viewedMonth === f.dataset.month) ? null : f.dataset.month;
@@ -1473,7 +1539,7 @@ function renderMonths(){
   // pending / missing cards only when viewing the current month
   if (vLabel === state.current){
     for (const b of reg){
-      if (vCounts[b.id]) continue;
+      if (vCounts[b.id] || boxGone(b.id)) continue;
       const wasCounted = !!vPrev[b.id];
       const canCarry = wasCounted && b.status === 'sealed';
       cards += '<div class="bcard '+(wasCounted?'missingb':'pendingb')+'" data-openbox="'+b.id+'" data-openmonth="'+vLabel+'">'+
@@ -1513,7 +1579,8 @@ function renderMonthCharts(vLabel, vCounts){
     type:'bar',
     data:{labels, datasets:[
       {label:'In stock', data: labels.map(l => splitCounts(countsOf(l)).stock), backgroundColor:'#2B3A4A', borderRadius:4, maxBarThickness:46},
-      {label:'For disposal', data: labels.map(l => splitCounts(countsOf(l)).disposal), backgroundColor:'#F26522', borderRadius:4, maxBarThickness:46}
+      {label:'For disposal', data: labels.map(l => splitCounts(countsOf(l)).disposal), backgroundColor:'#F26522', borderRadius:4, maxBarThickness:46},
+      {label:'Delivered to vendor', data: labels.map(l => splitCounts(countsOf(l)).delivered), backgroundColor:'#9AA7B4', borderRadius:4, maxBarThickness:46}
     ]},
     options:{responsive:true, maintainAspectRatio:false,
       plugins:{legend:{display:false}, tooltip:{mode:'index', intersect:false}},
@@ -1579,6 +1646,7 @@ function carryOver(id){
   if (!prevC) return toast(id+' has no count in '+prevL, true);
   const b = state.registry[id];
   if (!b || b.status !== 'sealed') return toast(id+' is not sealed — recount required', true);
+  if (boxGone(id)) return toast(id+' was delivered to the vendor: nothing to carry over', true);
   cm().counts[id] = {serials: prevC.serials.map(s=>({...s})), carriedOver:true, from:prevL};
   save(); renderAll();
   toast(id+' carried over from '+prevL+' ('+prevC.serials.length+' items)');
@@ -1592,7 +1660,7 @@ $('btnCarryAll').onclick = () => {
   for (const id in prev){
     if (cur[id]) continue;
     const b = state.registry[id];
-    if (!b || b.status !== 'sealed') continue;
+    if (!b || b.status !== 'sealed' || boxGone(id)) continue;
     cur[id] = {serials: prev[id].serials.map(s=>({...s})), carriedOver:true, from:prevL};
     n++;
   }
@@ -1604,7 +1672,7 @@ $('btnCloseMonth').onclick = () => {
   const cur = cm();
   const boxes = Object.keys(cur.counts).length;
   const prevL = prevOf(state.current);
-  const missing = prevL ? Object.keys(countsOf(prevL)).filter(id=>!cur.counts[id]) : [];
+  const missing = prevL ? Object.keys(countsOf(prevL)).filter(id=>!cur.counts[id] && !boxGone(id)) : [];
   let msg = 'Close '+state.current+' with '+boxes+' box(es)?';
   if (missing.length) msg += '\n\nWARNING: '+missing.length+' box(es) from '+prevL+' were NOT counted: '+missing.join(', ');
   if (!confirm(msg)) return;
@@ -2103,7 +2171,7 @@ function assetRows(){
       rows.push({id: id + '|' + s.value, dkey, decom: dm ? dm.at : '', serial, asset, model: c ? String(c.model || '') : '', brand: s.brand || (serial ? dspGuessBrand(serial) : ''),
         part: String(s.part || ''), warranty: wd ? wd.toISOString().slice(0, 10) : String(s.warranty || ''), box: id, location: b.location || '',
         status: b.status || 'deleted', at: s.at || '', by: String(s.scannedBy || ''), assetCmdb: c ? String(c.asset || '') : '',
-        carried: !!cur[id].carriedOver, disposal: !!b.disposal});
+        carried: !!cur[id].carriedOver, disposal: !!b.disposal, delivered: (b.disposal && dkey && state.delivered && state.delivered[dkey]) ? state.delivered[dkey].at : ''});
     }
   }
   return rows;
@@ -2114,7 +2182,9 @@ function asFiltered(all){
   const nq = norm(q), today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
   return all.filter(r => {
     if (q && !((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q))) return false;
-    if (asF.kind && (asF.kind === 'disposal') !== r.disposal) return false;
+    if (asF.kind === 'stock' && r.disposal) return false;
+    if (asF.kind === 'disposal' && !(r.disposal && !r.delivered)) return false;
+    if (asF.kind === 'delivered' && !(r.disposal && r.delivered)) return false;
     if (asF.box && r.box !== asF.box) return false;
     if (asF.brand && r.brand !== asF.brand) return false;
     if (asF.tag === 'yes' && !r.asset) return false;
@@ -2145,7 +2215,7 @@ function asText(r, k){
 }
 function asCell(r, c){
   const v = asText(r, c.k);
-  if (c.k === 'serial') return (v ? '<b>' + esc(v) + '</b>' : '<span class="pill warn">missing</span>') + (r.decom ? ' <span class="pill ok" title="Marked on ' + esc(new Date(r.decom).toLocaleString()) + '">Decommissioned</span>' : '');
+  if (c.k === 'serial') return (v ? '<b>' + esc(v) + '</b>' : '<span class="pill warn">missing</span>') + (r.decom ? ' <span class="pill ok" title="Marked on ' + esc(new Date(r.decom).toLocaleString()) + '">Decommissioned</span>' : '') + (r.delivered ? ' <span class="pill gray" title="Delivered to the vendor on ' + esc(r.delivered) + '">Delivered</span>' : '');
   if (c.k === 'asset') return v ? esc(v) : '<span class="pill warn">missing</span>';
   if (c.k === 'box') return esc(v) + (r.carried ? ' <span class="pill info">carried</span>' : '') + (r.disposal ? ' <span class="pill gray">disposal</span>' : '');
   if (c.k === 'status') return '<span class="status ' + esc(v) + '">' + esc(v) + '</span>';
@@ -2183,8 +2253,8 @@ function renderAssets(){
   // totals of the whole month, whatever the filters say
   const withTag = all.filter(r => r.asset).length, noTag = all.length - withTag;
   const st = (n, l, cls) => '<div class="stat ' + (cls || '') + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
-  const nDisp = all.filter(r => r.disposal).length;
-  $('assetStats').innerHTML = st(all.length, 'Devices in ' + esc(state.current)) + st(all.length - nDisp, 'In stock') + st(nDisp, 'For disposal') + st(new Set(all.map(r => r.box)).size, 'Boxes with devices') +
+  const nDisp = all.filter(r => r.disposal).length, nDlv = all.filter(r => r.delivered).length;
+  $('assetStats').innerHTML = st(all.length, 'Devices in ' + esc(state.current)) + st(all.length - nDisp, 'In stock') + st(nDisp - nDlv, 'For disposal') + (nDlv ? st(nDlv, 'Delivered to vendor') : '') + st(new Set(all.map(r => r.box)).size, 'Boxes with devices') +
     st(withTag, 'With asset tag') + st(noTag, 'Asset tag missing', noTag ? 'warnstat' : '');
   // filter lists follow the data
   const cnt = k => { const m = new Map(); all.forEach(r => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})); };
@@ -2197,7 +2267,7 @@ function renderAssets(){
   // active filters, each removable
   const q = $('assetSearch').value.trim(), chips = [];
   if (q) chips.push(['q', 'Search: ' + q]);
-  if (asF.kind) chips.push(['kind', 'Stock: ' + (asF.kind === 'disposal' ? 'for disposal' : 'in stock')]);
+  if (asF.kind) chips.push(['kind', 'Stock: ' + (asF.kind === 'disposal' ? 'for disposal' : asF.kind === 'delivered' ? 'delivered to vendor' : 'in stock')]);
   if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
   if (asF.date) chips.push(['date', 'Scanned: ' + (asF.date === 'today' ? 'today' : asF.date === '7d' ? 'last 7 days' : (asF.from || 'start') + ' to ' + (asF.to || 'today'))]);
   if (asF.brand) chips.push(['brand', 'Brand: ' + (AS_BRAND[asF.brand] || asF.brand)]);
@@ -4840,10 +4910,36 @@ function dspRows(month, boxFilter){
         warrantyLabel: wl ? dspFmt(wl) : (s.warranty||''), warrantyCmdb: wc ? dspFmt(wc) : (c ? (c.warranty||'') : ''),
         inWarranty: wBest ? (wBest > today ? 'Yes' : 'No') : '',
         snow: c ? (c.substate || c.state || '') : (inFile ? 'Pending disposal (disposal export)' : ''),
-        flags, at: s.at || '', by: s.scannedBy || ''});
+        flags, at: s.at || '', by: s.scannedBy || '', dkey: devKey(s), delivered: (dlvOf(s) || {}).at || '', lot: (dlvOf(s) || {}).lot || ''});
     }
   }
   return out;
+}
+/* what the Disposal page lists: vendor status, lot and scan date on top of month and box (v1.24.0) */
+const dspF = {status:'here', lot:'', date:'', from:'', to:''};
+function dspFilter(rows){
+  const today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
+  return rows.filter(r => {
+    if (dspF.status === 'here' && r.delivered) return false;
+    if (dspF.status === 'delivered' && (!r.delivered || (dspF.lot && r.lot !== dspF.lot))) return false;
+    if (dspF.date){
+      const d = asDay(r.at);
+      if (dspF.date === 'today' && d !== today) return false;
+      if (dspF.date === '7d' && !(d >= d7 && d <= today)) return false;
+      if (dspF.date === 'custom' && (!d || (dspF.from && d < dspF.from) || (dspF.to && d > dspF.to))) return false;
+    }
+    return true;
+  });
+}
+const dspListed = (month, box) => dspFilter(dspRows(month, box));          // what exports and the handover sheet contain
+let dspTableRows = [];                                                      // exactly what the table lists right now
+function dspMark(rows, info){
+  if (!state.delivered) state.delivered = {};
+  const keys = [...new Set(rows.map(r => r.dkey).filter(Boolean))];
+  if (info){ state.deliveredSeq = (state.deliveredSeq || 0) + 1; keys.forEach(k => { state.delivered[k] = {at: info.at, lot: info.lot || '', vendor: info.vendor || '', ref: info.ref || '', markedAt: new Date().toISOString(), batch: state.deliveredSeq}; }); }
+  else keys.forEach(k => { delete state.delivered[k]; });
+  save();
+  return keys.length;
 }
 function dspMetaOf(month){ return state.disposalMeta[month] || (state.disposalMeta[month] = {vendor:'', ref:'', site:''}); }
 function dspDrawerSub(s){
@@ -4865,37 +4961,109 @@ function renderDisposal(){
   const meta = dspMetaOf(month);
   [['dspVendor','vendor'],['dspRef','ref'],['dspSite','site']].forEach(([id,k]) => { const el=$(id); if (el && document.activeElement !== el) el.value = meta[k] || ''; });
 
-  const rows = dspRows(month, bsel.value);
+  const allRows = dspRows(month, bsel.value);                         // month and box only: the steps and the here / delivered totals speak for all of it
   const cmdb = state.cmdb;
+  dspRenderSteps(month, boxes, allRows, allRows.filter(r => r.flags.length).length, meta);
+  // vendor status, lot and scan date
+  const lots = [...new Set(allRows.filter(r => r.delivered).map(r => r.lot || '(no lot name)'))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true}));
+  if (dspF.lot && !lots.includes(dspF.lot)) dspF.lot = '';
+  $('dspStatusSel').value = dspF.status; $('dspDateSel').value = dspF.date;
+  $('dspDateRange').style.display = dspF.date === 'custom' ? '' : 'none';
+  const lotOn = dspF.status === 'delivered' && lots.length > 0;
+  $('dspLotLbl').style.display = $('dspLotSel').style.display = lotOn ? '' : 'none';
+  $('dspLotSel').innerHTML = '<option value="">All lots ('+lots.length+')</option>' + lots.map(l => '<option value="'+esc(l === '(no lot name)' ? '' : l)+'"'+(l === '(no lot name)' ? ' disabled' : '')+'>'+esc(l)+'</option>').join('');
+  $('dspLotSel').value = dspF.lot;
+  const rows = dspFilter(allRows);
   const attn = rows.filter(r => r.flags.length).length;
-  dspRenderSteps(month, boxes, rows, attn, meta);
+  const hereN = allRows.filter(r => !r.delivered).length, delN = allRows.length - hereN;
   const inW = rows.filter(r => r.inWarranty === 'Yes').length;
   const models = new Set(rows.map(r => r.model || '(unknown)')).size;
   const stat = (n,l,cls) => '<div class="stat '+(cls||'')+'"><div class="n">'+n+'</div><div class="l">'+l+'</div></div>';
-  $('dspStats').innerHTML = stat(rows.length, 'Devices for disposal') + stat(bsel.value ? 1 : boxes.length, 'Disposal boxes') +
+  $('dspStats').innerHTML = stat(hereN, 'Still here') + stat(delN, 'Delivered to vendor') + stat(rows.length, 'Devices listed') +
+    stat(new Set(rows.map(r => r.box)).size, 'Disposal boxes') +
     stat(rows.length ? models : 0, 'Models') + stat(inW, 'Still under warranty', inW ? 'warnstat' : '') +
     stat(attn, 'Need attention', attn ? 'errstat' : (rows.length ? 'okstat' : ''));
 
   const shown = $('dspOnlyFlags').checked ? rows.filter(r => r.flags.length) : rows;
+  dspTableRows = shown;
+  { // delivery bar: what is here, what left, and the two actions on what the table lists
+    const lh = shown.filter(r => !r.delivered).length, ld = shown.length - lh;
+    const perLot = lots.map(l => { const rs = allRows.filter(r => r.delivered && (r.lot || '(no lot name)') === l); return esc(l) + ': ' + rs.length + ' on ' + esc([...new Set(rs.map(r => r.delivered))].sort().join(', ')); });
+    $('dspDelText').innerHTML = '<b>' + hereN + ' still here</b> · ' + delN + ' delivered to the vendor' + (perLot.length ? ' (' + perLot.join('; ') + ')' : '');
+    $('btnDspDeliver').style.display = lh ? '' : 'none'; $('btnDspDeliver').textContent = 'Mark the ' + lh + ' listed as delivered';
+    $('btnDspUndeliver').style.display = ld ? '' : 'none'; $('btnDspUndeliver').textContent = 'Put the ' + ld + ' delivered listed back to Here';
+    let last = 0, lastN = 0;
+    for (const k in (state.delivered || {})){ const b = state.delivered[k].batch || 0; if (b > last){ last = b; lastN = 1; } else if (b === last) lastN++; }
+    $('btnDspDelUndo').style.display = lastN ? '' : 'none'; $('btnDspDelUndo').textContent = 'Undo last mark (' + lastN + ')';
+    if (!lh) $('dspDelForm').style.display = 'none';
+  }
+  try{ dspRenderExp(); }catch(e){ /* first paint, before the export options are set up */ }
   if (!boxes.length){
     $('dspTableWrap').innerHTML = '<div class="empty">No disposal boxes in '+month+'. Tick "Disposal box" on the phone scanner when starting the box, or open a box and set "Disposal box: on".<br><button class="btn small" id="btnDspGoSetup" style="margin-top:10px">Load the scanner files</button></div>';
     return;
   }
-  if (!shown.length){ $('dspTableWrap').innerHTML = '<div class="empty">'+(rows.length ? 'No rows need attention' : 'These boxes have no devices yet.')+'</div>'; return; }
-  let h = '<table><thead><tr><th>Box</th><th>Brand</th><th>Serial</th><th>Asset tag</th><th>Part #</th><th>Model</th><th>Warranty (label)</th><th>Warranty (CMDB)</th><th>In warranty</th><th>SNOW status</th><th>Flags</th></tr></thead><tbody>';
+  if (!shown.length){
+    $('dspTableWrap').innerHTML = '<div class="empty">'+(rows.length ? 'No rows need attention'
+      : !allRows.length ? 'These boxes have no devices yet.'
+      : 'Nothing matches the filters: '+hereN+' still here, '+delN+' delivered to the vendor. Change Status or Scanned at the top.')+'</div>';
+    return;
+  }
+  let h = '<table><thead><tr><th>Box</th><th>Vendor</th><th>Brand</th><th>Serial</th><th>Asset tag</th><th>Part #</th><th>Model</th><th>Warranty (label)</th><th>Warranty (CMDB)</th><th>In warranty</th><th>SNOW status</th><th>Scanned</th><th>Flags</th></tr></thead><tbody>';
   for (const r of shown){
     h += '<tr class="clickable" data-dspbox="'+esc(r.box)+'">'+
-      '<td class="mono">'+esc(r.box)+'</td><td>'+(DSP_BRAND[r.brand]||esc(r.brand))+'</td>'+
+      '<td class="mono">'+esc(r.box)+'</td>'+
+      '<td>'+(r.delivered ? '<span class="pill gray" title="'+esc(r.lot || '')+'">Delivered '+esc(r.delivered)+'</span>'+(r.lot ? ' <span style="color:var(--muted);font-size:12px">'+esc(r.lot)+'</span>' : '') : '<span class="pill info">Here</span>')+'</td>'+
+      '<td>'+(DSP_BRAND[r.brand]||esc(r.brand))+'</td>'+
       '<td class="mono"><b>'+esc(r.serial||'—')+'</b></td><td class="mono">'+esc(r.asset||'—')+'</td>'+
       '<td class="mono">'+esc(r.part||'—')+'</td><td>'+esc(r.model||'—')+'</td>'+
       '<td class="mono">'+esc(r.warrantyLabel||'—')+'</td><td class="mono">'+esc(r.warrantyCmdb||'—')+'</td>'+
       '<td>'+(r.inWarranty==='Yes' ? '<span class="pill warn">Yes</span>' : (r.inWarranty==='No' ? '<span class="pill gray">No</span>' : '—'))+'</td>'+
       '<td>'+esc(r.snow||'—')+'</td>'+
+      '<td class="mono">'+esc(r.at ? asDay(r.at) : '—')+'</td>'+
       '<td>'+(r.flags.length ? r.flags.map(fl => '<span class="dspflag '+fl.lvl+'">'+esc(fl.t)+'</span>').join('') : '<span class="pill ok">ok</span>')+'</td></tr>';
   }
   $('dspTableWrap').innerHTML = h + '</tbody></table>';
   document.querySelectorAll('#dspTableWrap tr[data-dspbox]').forEach(tr => tr.onclick = () => openDrawer(tr.dataset.dspbox, month));
 }
+
+/* ---- delivered to the vendor (v1.24.0): filters and actions ---- */
+$('dspStatusSel').onchange = () => { dspF.status = $('dspStatusSel').value; if (dspF.status !== 'delivered') dspF.lot = ''; renderDisposal(); };
+$('dspLotSel').onchange = () => { dspF.lot = $('dspLotSel').value; renderDisposal(); };
+$('dspDateSel').onchange = () => { dspF.date = $('dspDateSel').value; if (dspF.date !== 'custom'){ dspF.from = dspF.to = ''; $('dspFrom').value = $('dspTo').value = ''; } renderDisposal(); };
+$('dspFrom').onchange = () => { dspF.from = $('dspFrom').value; renderDisposal(); };
+$('dspTo').onchange = () => { dspF.to = $('dspTo').value; renderDisposal(); };
+$('btnDspDeliver').onclick = () => {
+  const here = dspTableRows.filter(r => !r.delivered); if (!here.length) return;
+  const month = dspSel().month, meta = dspMetaOf(month);
+  const names = new Set(Object.values(state.delivered || {}).map(d => d.lot).filter(Boolean));
+  let n = names.size + 1; while (names.has('Lot ' + n)) n++;
+  $('dspDelFormTitle').textContent = here.length + ' device' + (here.length === 1 ? '' : 's') + ' listed below leave the "Still here" list. When did the vendor take them?';
+  $('dspDelDate').value = asDay(Date.now()); $('dspDelLot').value = 'Lot ' + n; $('dspDelVendor').value = meta.vendor || ''; $('dspDelRef').value = meta.ref || '';
+  $('btnDspDelOk').textContent = 'Mark ' + here.length + ' as delivered';
+  $('dspDelForm').style.display = '';
+  try{ $('dspDelDate').focus(); }catch(e){}
+};
+$('btnDspDelCancel').onclick = () => { $('dspDelForm').style.display = 'none'; };
+$('btnDspDelOk').onclick = () => {
+  const here = dspTableRows.filter(r => !r.delivered); if (!here.length) return;
+  const at = $('dspDelDate').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) return toast('Choose the delivery date', true);
+  const lot = $('dspDelLot').value.trim();
+  const n = dspMark(here, {at, lot, vendor: $('dspDelVendor').value.trim(), ref: $('dspDelRef').value.trim()});
+  $('dspDelForm').style.display = 'none';
+  renderAll();
+  toast(n + ' device' + (n === 1 ? '' : 's') + ' marked as delivered on ' + at + (lot ? ' (' + lot + ')' : '') + '. They left the "Still here" list', false, 6000);
+};
+$('btnDspUndeliver').onclick = () => {
+  const gone = dspTableRows.filter(r => r.delivered); if (!gone.length) return;
+  if (!confirm('Put ' + gone.length + ' delivered device' + (gone.length === 1 ? '' : 's') + ' listed back to "Still here"?\n\nTheir delivery date and lot are removed.')) return;
+  const n = dspMark(gone, null); renderAll(); toast(n + ' back to "Still here"');
+};
+$('btnDspDelUndo').onclick = () => {
+  let last = 0; for (const k in (state.delivered || {})) last = Math.max(last, state.delivered[k].batch || 0);
+  const keys = Object.keys(state.delivered || {}).filter(k => (state.delivered[k].batch || 0) === last);
+  if (!keys.length || !confirm('Remove the delivered mark from the ' + keys.length + ' device' + (keys.length === 1 ? '' : 's') + ' marked last?\n\nThey go back to "Still here".')) return;
+  keys.forEach(k => { delete state.delivered[k]; }); save(); renderAll(); toast(keys.length + ' back to "Still here"');
+};
 
 /* ---- two views (v1.23.0): the data first, the guided steps on demand ---- */
 let dspView = 'data';
@@ -5030,20 +5198,21 @@ async function dspDeliver(blob, name, month, canSave){
             : 'Saved in '+where+': '+name, !!err, 5500);
 }
 
-const DSP_COLS = ['Box','Brand','Serial number','Asset tag','Part number','Model','Warranty (label)','Warranty (CMDB)','Under warranty','ServiceNow status','Asset tag (CMDB)','Flags','Scanned at','Scanned by'];
+const DSP_COLS = ['Box','Brand','Serial number','Asset tag','Part number','Model','Warranty (label)','Warranty (CMDB)','Under warranty','ServiceNow status','Asset tag (CMDB)','Flags','Scanned at','Scanned by','Vendor status','Delivered on','Lot'];
 const dspRowVals = r => [r.box, DSP_BRAND[r.brand]||r.brand, r.serial, r.asset, r.part, r.model, r.warrantyLabel, r.warrantyCmdb, r.inWarranty,
-  r.snow, r.assetCmdb, r.flags.map(f => f.t).join('; '), r.at ? new Date(r.at).toLocaleString() : '', r.by];
+  r.snow, r.assetCmdb, r.flags.map(f => f.t).join('; '), r.at ? new Date(r.at).toLocaleString() : '', r.by, r.delivered ? 'Delivered' : 'Here', r.delivered || '', r.lot || ''];
 function dspSel(){ return {month: $('dspMonthSel').value || state.current, box: $('dspBoxSel').value}; }
-function dspFileBase(){ const {month, box} = dspSel(); return 'disposal-report-'+month+(box ? '-'+box.replace(/[\\/:*?"<>|]+/g,'-') : '')+(dspExp.suffix ? '-'+dspExp.suffix : ''); }
+function dspFileBase(){ const {month, box} = dspSel(); return 'disposal-report-'+month+(box ? '-'+box.replace(/[\\/:*?"<>|]+/g,'-') : '')+(dspF.status === 'delivered' ? '-delivered'+(dspF.lot ? '-'+dspCleanSuffix(dspF.lot) : '') : dspF.status === 'all' ? '-all' : '')+(dspExp.suffix ? '-'+dspExp.suffix : ''); }
 /* what the report files contain (v1.22.0): columns, summary block, file name ending. Kept in this browser. */
 const DSP_EXP_KEY = KEY + '-dspexport';
-const DSP_WIDTHS = [14,9,15,13,16,22,15,15,10,22,14,40,20,16];
+const DSP_WIDTHS = [14,9,15,13,16,22,15,15,10,22,14,40,20,16,14,13,14];
 const HOV_COLS = [{k:'n', t:'#', l:'# (row number)'}, {k:'box', t:'Box'}, {k:'serial', t:'Serial number', mono:true}, {k:'asset', t:'Asset tag', mono:true}, {k:'part', t:'Part number', mono:true},
   {k:'model', t:'Model'}, {k:'warranty', t:'Warranty'}, {k:'check', t:'Check', l:'Check: empty box for the vendor to tick'}, {k:'notes', t:'Notes', l:'Notes: blank column to write in'}];
 const dspExp = {cols: DSP_COLS.slice(), top: true, suffix: '', hov: ['n','box','serial','asset','part','model','warranty','check'], hovSummary: true};
 try{
   const v = JSON.parse(localStorage.getItem(DSP_EXP_KEY) || 'null');
-  if (v){ if (Array.isArray(v.cols)) dspExp.cols = DSP_COLS.filter(c => v.cols.includes(c)); if (v.top === false) dspExp.top = false; if (typeof v.suffix === 'string') dspExp.suffix = dspCleanSuffix(v.suffix);
+  if (v){ if (Array.isArray(v.cols)){ const old14 = DSP_COLS.slice(0, 14).every(c => v.cols.includes(c));     // a choice saved as "all" before v1.24.0 stays "all"
+      dspExp.cols = old14 ? DSP_COLS.slice() : DSP_COLS.filter(c => v.cols.includes(c)); } if (v.top === false) dspExp.top = false; if (typeof v.suffix === 'string') dspExp.suffix = dspCleanSuffix(v.suffix);
     if (Array.isArray(v.hov)) dspExp.hov = HOV_COLS.map(c => c.k).filter(k => v.hov.includes(k)); if (v.hovSummary === false) dspExp.hovSummary = false; }
 }catch(e){}
 function dspCleanSuffix(v){ return String(v || '').trim().replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); }
@@ -5088,8 +5257,8 @@ $('dspBoxSel').addEventListener('change', () => dspRenderExp());
 dspRenderExp();   // "report": never the same name as a scanner CSV
 
 $('btnDspCsv').onclick = async () => {
-  const {month, box} = dspSel(); const rows = dspRows(month, box);
-  if (!rows.length) return toast('No disposal devices to export', true);
+  const {month, box} = dspSel(); const rows = dspListed(month, box);
+  if (!rows.length) return toast('No disposal devices to export: nothing matches Status and Scanned at the top', true, 5000);
   if (!dspExp.cols.length) return toast('Choose at least one column for the file', true);
   const name = dspFileBase()+'.csv';
   const canSave = await dfTryWrite();           // asked first, while the click still counts as a user gesture
@@ -5098,8 +5267,8 @@ $('btnDspCsv').onclick = async () => {
 };
 $('btnDspExcel').onclick = async () => {
   if (typeof ExcelJS === 'undefined') return toast('Excel library not loaded: check your connection', true);
-  const {month, box} = dspSel(); const rows = dspRows(month, box);
-  if (!rows.length) return toast('No disposal devices to export', true);
+  const {month, box} = dspSel(); const rows = dspListed(month, box);
+  if (!rows.length) return toast('No disposal devices to export: nothing matches Status and Scanned at the top', true, 5000);
   if (!dspExp.cols.length) return toast('Choose at least one column for the file', true);
   const name = dspFileBase()+'.xlsx';
   const canSave = await dfTryWrite();           // asked first, while the click still counts as a user gesture
@@ -5109,7 +5278,7 @@ $('btnDspExcel').onclick = async () => {
     const cols = dspPick(DSP_COLS), top = dspExp.top;
     if (top){
     if (cols.length > 1) ws.mergeCells(1, 1, 1, cols.length);
-    const t = ws.getCell('A1'); t.value = 'IT asset disposal report: '+month+(box ? ' / '+box : '');
+    const t = ws.getCell('A1'); t.value = 'IT asset disposal report: '+month+(box ? ' / '+box : '')+(dspF.status === 'delivered' ? ' · delivered to the vendor'+(dspF.lot ? ' ('+dspF.lot+')' : '') : dspF.status === 'here' ? ' · still here' : '');
     t.font = {bold:true, size:14, color:{argb:'FF003087'}};
     const inW = rows.filter(r => r.inWarranty === 'Yes').length, attn = rows.filter(r => r.flags.length).length;
     const boxes = [...new Set(rows.map(r => r.box))];
@@ -5145,7 +5314,7 @@ $('btnDspExcel').onclick = async () => {
 
 /* optional handover sheet: summary + device list + signature blocks */
 function dspBuildHandover(month, box){
-  const rows = dspRows(month, box);
+  const rows = dspListed(month, box);
   const meta = dspMetaOf(month);
   const boxes = [...new Set(rows.map(r => r.box))];
   const byModel = {};
