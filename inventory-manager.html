@@ -2,13 +2,22 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.26.3
+  APP VERSION: 1.26.4
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.26.4 (2026-12-17) - Search, the other way round. Match (device list and Disposal page) gains
+                        "Does not contain" and "Does not start with": they list every device
+                        that the same text would NOT find with Contains or Starts with, so the
+                        two results together are always the whole list. With several beginnings
+                        (24H 5CG44), "Does not start with" lists the devices whose serial and
+                        asset tag start with none of them. The chip and the line above the
+                        Disposal table name the mode and, for beginnings, how many devices each
+                        one leaves out. Copy, export, batches, Move and Mark as delivered act on
+                        the result as with any filter.
   v1.26.3 (2026-12-17) - Disposal page: the same search as the device list, next to the other
                         filters. Match "Contains" looks in the serial, asset tag, part number,
                         box and model; "Starts with" takes one or several beginnings of the
@@ -739,7 +748,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.3</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.4</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -896,7 +905,7 @@
     <div class="card">
       <div class="asfilters">
         <input type="text" id="assetSearch" aria-label="Search devices" placeholder="Scan or type: serial, asset tag, box, location, model">
-        <label class="asf">Match<select id="asMatch" title="Contains: anywhere in the serial, asset tag, box, location or model. Starts with: the beginning of the serial or of the asset tag; several beginnings can be typed, separated by spaces"><option value="">Contains</option><option value="starts">Starts with</option></select></label>
+        <label class="asf">Match<select id="asMatch" title="Contains: anywhere in the serial, asset tag, box, location or model. Starts with: the beginning of the serial or of the asset tag; several beginnings can be typed, separated by spaces. The two "Does not" choices list everything else"><option value="">Contains</option><option value="starts">Starts with</option><option value="not">Does not contain</option><option value="notstarts">Does not start with</option></select></label>
         <label class="asf">Category<select id="asKind"><option value="">All devices</option><option value="stock">Stockroom Inventory</option><option value="disposal">Disposal: all still here</option><option value="soon">Disposal: to be disposed soon</option><option value="hold">Disposal: on hold</option><option value="delivered">Delivered to vendor</option></select></label>
         <label class="asf" id="asGroupWrap" style="display:none">Group<select id="asGroup"></select></label>
         <label class="asf">Box<select id="asBox"></select></label>
@@ -1075,7 +1084,7 @@
           <span class="dspfp"><label class="f" for="dspDateSel">Scanned</label><select id="dspDateSel"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select></span>
           <span class="row" id="dspDateRange" style="display:none"><input type="date" id="dspFrom" aria-label="Scanned from"><span>to</span><input type="date" id="dspTo" aria-label="Scanned to"></span>
           <span class="dspfp"><label class="f" for="dspSearch">Search</label><input type="text" id="dspSearch" style="width:250px" autocomplete="off" placeholder="Serial, asset tag, part number, box, model">
-          <select id="dspMatch" aria-label="How the search matches" title="Contains: anywhere in the serial, asset tag, part number, box or model. Starts with: the beginning of the serial or of the asset tag; several beginnings can be typed, separated by spaces"><option value="">Contains</option><option value="starts">Starts with</option></select></span>
+          <select id="dspMatch" aria-label="How the search matches" title="Contains: anywhere in the serial, asset tag, part number, box or model. Starts with: the beginning of the serial or of the asset tag; several beginnings can be typed, separated by spaces. The two "Does not" choices list everything else"><option value="">Contains</option><option value="starts">Starts with</option><option value="not">Does not contain</option><option value="notstarts">Does not start with</option></select></span>
         </div>
       </div>
     </div>
@@ -1434,7 +1443,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.26.3';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.26.4';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -2415,9 +2424,13 @@ let asGroupOpen = false, asMdlOpen = false, asMdlSig = '';
 /* Search by beginnings (v1.26.2): Match = "starts" turns the search text into a list of prefixes; a device matches when its
    serial or its asset tag starts with one of them. */
 const AS_MATCH_KEY = KEY + '-asmatch';
-let asMatch = ''; try{ asMatch = localStorage.getItem(AS_MATCH_KEY) === 'starts' ? 'starts' : ''; }catch(e){}
+const AS_MATCHES = ['', 'starts', 'not', 'notstarts'];      // contains / starts with, and the same two turned round (v1.26.4)
+const asMatchOf = v => AS_MATCHES.includes(v) ? v : '';
+let asMatch = ''; try{ asMatch = asMatchOf(localStorage.getItem(AS_MATCH_KEY) || ''); }catch(e){}
+const asByStart = () => asMatch === 'starts' || asMatch === 'notstarts', asNeg = () => asMatch === 'not' || asMatch === 'notstarts';
+const AS_PH_START = 'Beginnings, separated by spaces: 24H 5CG44';
 const prefixesOf = v => [...new Set(String(v || '').toUpperCase().split(/[\s,;]+/).map(norm).filter(Boolean))];
-const asPrefixes = () => asMatch === 'starts' ? prefixesOf($('assetSearch').value) : [];
+const asPrefixes = () => asByStart() ? prefixesOf($('assetSearch').value) : [];
 const asStarts = (r, p) => norm(r.serial).startsWith(p) || norm(r.asset).startsWith(p);
 let asModelNames = [], asModelOpen = false;
 const asModelLabel = m => m || '(no model: not in ServiceNow, no part number on the label)';
@@ -2468,10 +2481,10 @@ function asFiltered(all){
   let q = $('assetSearch').value.trim().toUpperCase();
   q = q.split('|LOC:')[0].replace(/^LOC:/,'');
   const nq = norm(q), today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
-  const pre = asPrefixes(); if (asMatch === 'starts') q = '';
+  const pre = asPrefixes(), neg = asNeg(); if (asByStart()) q = '';
   return all.filter(r => {
-    if (pre.length && !pre.some(p => asStarts(r, p))) return false;
-    if (q && !((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q) || r.modelRaw.toUpperCase().includes(q) || r.group.toUpperCase().includes(q))) return false;
+    if (pre.length && pre.some(p => asStarts(r, p)) === neg) return false;
+    if (q && neg === !!((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q) || r.modelRaw.toUpperCase().includes(q) || r.group.toUpperCase().includes(q))) return false;
     if (asF.kind === 'stock' && r.disposal) return false;
     if (asF.kind === 'disposal' && !(r.disposal && !r.delivered)) return false;
     if ((asF.kind === 'soon' || asF.kind === 'hold') && !(r.place === asF.kind && !r.delivered)) return false;
@@ -2614,10 +2627,10 @@ function renderAssets(){
   // active filters, each removable
   const q = $('assetSearch').value.trim(), chips = [];
   { const pre = asPrefixes();
-    if (asMatch === 'starts'){ if (pre.length) chips.push(['q', 'Starts with: ' + pre.map(p => p + ' (' + all.filter(r => asStarts(r, p)).length + ')').join(', ')]); }
-    else if (q) chips.push(['q', 'Search: ' + q]);
+    if (asByStart()){ if (pre.length) chips.push(['q', (asNeg() ? 'Does not start with: ' : 'Starts with: ') + pre.map(p => p + ' (' + all.filter(r => asStarts(r, p)).length + (asNeg() ? ' left out' : '') + ')').join(', ')]); }
+    else if (q) chips.push(['q', (asNeg() ? 'Does not contain: ' : 'Search: ') + q]);
     $('asMatch').value = asMatch;
-    $('assetSearch').placeholder = asMatch === 'starts' ? 'Beginning of the serial or asset tag. Several, separated by spaces: 24H 5CG44' : 'Scan or type: serial, asset tag, box, location, model'; }
+    $('assetSearch').placeholder = asByStart() ? 'Beginning of the serial or asset tag. Several, separated by spaces: 24H 5CG44' : 'Scan or type: serial, asset tag, box, location, model'; }
   if (asF.kind) chips.push(['kind', 'Category: ' + ({disposal:'Disposal, all still here', soon:'To be disposed soon', hold:'On hold', delivered:'Delivered to vendor'}[asF.kind] || 'Stockroom Inventory')]);
   if (asF.group) chips.push(['group', 'Group: ' + (asF.group === '-' ? 'no group' : grpName(asF.group))]);
   if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
@@ -2794,7 +2807,7 @@ const asSelKeys = () => asShown.filter(r => asSel.has(r.id)).map(r => r.dkey);
 $('btnAsSelMark').onclick = () => { const n = asMark(asSelKeys(), true); asSel.clear(); renderAssets(); toast(n + ' marked as Decommissioned'); };
 $('btnAsSelUnmark').onclick = () => { const n = asSelKeys().filter(k => k && state.decom && state.decom[k]).length; asMark(asSelKeys(), false); asSel.clear(); renderAssets(); toast(n ? n + ' back in the list to do' : 'None of the ticked devices was marked', !n); };
 $('assetSearch').addEventListener('input', renderAssets);
-$('asMatch').onchange = () => { asMatch = $('asMatch').value === 'starts' ? 'starts' : ''; try{ localStorage.setItem(AS_MATCH_KEY, asMatch); }catch(e){} renderAssets(); try{ $('assetSearch').focus(); }catch(e){} };
+$('asMatch').onchange = () => { asMatch = asMatchOf($('asMatch').value); try{ localStorage.setItem(AS_MATCH_KEY, asMatch); }catch(e){} renderAssets(); try{ $('assetSearch').focus(); }catch(e){} };
 $('assetSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ renderAssets(); $('assetSearch').select(); } });
 // the menu has two doors to this page: Find a device (everything) and In stock. Keep the highlight on the one that matches the Stock filter.
 function asSyncNav(){ navSync(); }
@@ -5354,9 +5367,10 @@ const dspF = {status:'here', lot:'', date:'', from:'', to:'', place:'', model:''
 // v1.26.3: the search box of the Disposal page. Starts with = beginnings of the serial or asset tag; Contains = anywhere in serial, asset tag, part number, box, model
 function dspSearchTest(){
   const sv = $('dspSearch').value.trim().toUpperCase(); if (!sv) return null;
-  if (asMatch === 'starts'){ const pre = prefixesOf(sv); return pre.length ? (r => pre.some(p => asStarts(r, p))) : null; }
+  const neg = asNeg();
+  if (asByStart()){ const pre = prefixesOf(sv); return pre.length ? (r => pre.some(p => asStarts(r, p)) !== neg) : null; }
   const nq = norm(sv);
-  return r => !!(nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq) || norm(r.part).includes(nq))) || r.box.toUpperCase().includes(sv) || r.model.toUpperCase().includes(sv);
+  return r => (!!(nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq) || norm(r.part).includes(nq))) || r.box.toUpperCase().includes(sv) || r.model.toUpperCase().includes(sv)) !== neg;
 }
 function dspFilter(rows){
   const today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000), hit = dspSearchTest();
@@ -5419,7 +5433,7 @@ function renderDisposal(){
   $('dspLotSel').value = dspF.lot;
   { // category and model
     $('dspMatch').value = asMatch;
-    $('dspSearch').placeholder = asMatch === 'starts' ? 'Beginnings, separated by spaces: 24H 5CG44' : 'Serial, asset tag, part number, box, model';
+    $('dspSearch').placeholder = asByStart() ? AS_PH_START : 'Serial, asset tag, part number, box, model';
     $('dspPlaceSel').value = dspF.place;
     const mc = new Map(); allRows.forEach(r => mc.set(r.model || '?', (mc.get(r.model || '?') || 0) + 1));
     if (dspF.model && !mc.has(dspF.model)) dspF.model = '';
@@ -5447,7 +5461,7 @@ function renderDisposal(){
     if (dspF.model) on.push('Model: ' + (dspF.model === '?' ? '(no model)' : dspF.model));
     if (bsel.value) on.push('Box: ' + bsel.value);
     if (dspF.date) on.push('Scanned: ' + (dspF.date === 'today' ? 'today' : dspF.date === '7d' ? 'last 7 days' : (dspF.from || 'start') + ' to ' + (dspF.to || 'today')));
-    if (dspSearchTest()) on.push(asMatch === 'starts' ? 'Starts with: ' + prefixesOf($('dspSearch').value).map(p => p + ' (' + base.filter(r => asStarts(r, p)).length + ')').join(', ') : 'Search: ' + $('dspSearch').value.trim());
+    if (dspSearchTest()) on.push(asByStart() ? (asNeg() ? 'Does not start with: ' : 'Starts with: ') + prefixesOf($('dspSearch').value).map(p => p + ' (' + base.filter(r => asStarts(r, p)).length + (asNeg() ? ' left out' : '') + ')').join(', ') : (asNeg() ? 'Does not contain: ' : 'Search: ') + $('dspSearch').value.trim());
     if ($('dspOnlyFlags').checked) on.push('only rows that need attention');
     const hide = on.length > 0 && shown.length < base.length;
     $('dspNarrow').style.display = hide ? '' : 'none';
@@ -5518,7 +5532,7 @@ function dspClearNarrow(fromMenu){
 $('btnDspShowAll').onclick = () => { dspClearNarrow(false); renderDisposal(); };
 $('dspSearch').addEventListener('input', () => renderDisposal());
 $('dspSearch').addEventListener('keydown', e => { if (e.key === 'Enter') $('dspSearch').select(); });
-$('dspMatch').onchange = () => { asMatch = $('dspMatch').value === 'starts' ? 'starts' : ''; try{ localStorage.setItem(AS_MATCH_KEY, asMatch); }catch(e){} renderDisposal(); renderAssets(); try{ $('dspSearch').focus(); }catch(e){} };
+$('dspMatch').onchange = () => { asMatch = asMatchOf($('dspMatch').value); try{ localStorage.setItem(AS_MATCH_KEY, asMatch); }catch(e){} renderDisposal(); renderAssets(); try{ $('dspSearch').focus(); }catch(e){} };
 $('dspModelSel').onchange = () => { dspF.model = $('dspModelSel').value; renderDisposal(); };
 $('dspMoveSel').onchange = () => renderDisposal();
 $('btnDspMove').onclick = () => {
