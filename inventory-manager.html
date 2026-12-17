@@ -2,13 +2,22 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.24.0
+  APP VERSION: 1.25.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.25.0 (2026-12-17) - Device list (Find a device / In stock): filter by model, and a batch
+                        that says what is in it. MODEL FILTER: the Model button opens the list
+                        of models with their device counts; tick one or several and only those
+                        are listed, copied, exported and put into decommission batches. Nothing
+                        ticked means every model. The active choice shows as a chip and on the
+                        button. BATCH CHECK: once a batch is copied, the bar lists its models
+                        with counts and says when devices in it are still under warranty (how
+                        many, and until when), so a batch of the wrong devices is noticed
+                        before it is pasted into ServiceNow. No data change.
   v1.24.0 (2026-12-15) - Delivered to the vendor. Disposal devices can be marked as delivered,
                         so a second lot can be added while the first is already gone.
                         DISPOSAL PAGE: new filters Status (Still here, the default / Delivered
@@ -605,6 +614,14 @@
   .dspdel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:12px;padding:8px 8px 8px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface2, #F2F4F6);font-size:14px}
   .dspdelform{margin-top:10px;padding:12px 14px;border:1px solid #D9A520;border-radius:12px;background:#FFF6E0;display:flex;flex-direction:column;gap:10px;font-size:14px}
   .dspdelform input{padding:7px 8px;font-size:13px}
+  /* v1.25.0: model filter */
+  .asmodelbtn{font:inherit;font-size:13px;padding:9px 28px 9px 8px;min-width:150px;max-width:260px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+  .asmodelbtn.on{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+  .asmodels{margin-top:10px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface2, #F2F4F6);font-size:13px}
+  .asmodels .asmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:2px 16px;margin-top:8px}
+  .asmodels label{display:flex;align-items:center;gap:8px;min-height:30px}
+  .asmodels label span{color:var(--muted)}
+  .aswarnw{color:#6B4500;font-weight:700}
   .dspexp{margin-top:10px;font-size:13px}
   .dspexp h4{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:12px 0 0}
   .dspcolgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 14px;margin-top:8px}
@@ -636,7 +653,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.24.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.25.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -796,8 +813,13 @@
         <label class="asf" id="asFromWrap" style="display:none">From<input type="date" id="asFrom"></label>
         <label class="asf" id="asToWrap" style="display:none">To<input type="date" id="asTo"></label>
         <label class="asf">Brand<select id="asBrand"></select></label>
+        <label class="asf">Model<button type="button" class="asmodelbtn" id="btnAsModel" aria-expanded="false">All models</button></label>
         <label class="asf">Asset tag<select id="asTag"><option value="">Any</option><option value="yes">On the label</option><option value="no">Missing</option></select></label>
         <label class="asf">Decom<select id="asDecom"><option value="">Any</option><option value="todo">To do</option><option value="done">Decommissioned</option></select></label>
+      </div>
+      <div class="asmodels" id="asModelPanel" style="display:none">
+        <div class="row"><b>Models</b><span id="asModelHint" style="color:var(--muted)"></span><button class="linkbtn" id="btnAsModelNone">Clear</button><button class="btn small" id="btnAsModelDone">Done</button></div>
+        <div class="asmgrid" id="asModelList"></div>
       </div>
       <div class="row" style="justify-content:space-between;margin-top:10px">
         <div class="row" id="asChips"></div>
@@ -1290,7 +1312,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.24.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.25.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -2135,7 +2157,9 @@ function asLoadCols(){
   return AS_DEFAULT.slice();
 }
 let asCols = asLoadCols();
-const asF = {kind:'', box:'', date:'', from:'', to:'', brand:'', tag:'', decom:''};
+const asF = {kind:'', box:'', date:'', from:'', to:'', brand:'', tag:'', decom:'', models:new Set()};   // models: empty = every model
+let asModelNames = [], asModelOpen = false;
+const asModelLabel = m => m || '(no model: not in the ServiceNow export)';
 /* Decommissioned marks: state.decom[key] = {at, batch}. The key is the serial (asset tag when a device has none), so the mark
    follows the device through re-imports and months. It is a note of this tool: nothing is sent to ServiceNow. */
 const AS_BATCH_KEY = KEY + '-batch';
@@ -2187,6 +2211,7 @@ function asFiltered(all){
     if (asF.kind === 'delivered' && !(r.disposal && r.delivered)) return false;
     if (asF.box && r.box !== asF.box) return false;
     if (asF.brand && r.brand !== asF.brand) return false;
+    if (asF.models.size && !asF.models.has(r.model)) return false;
     if (asF.tag === 'yes' && !r.asset) return false;
     if (asF.tag === 'no' && r.asset) return false;
     if (asF.decom && (asF.decom === 'done') !== !!r.decom) return false;
@@ -2260,6 +2285,20 @@ function renderAssets(){
   const cnt = k => { const m = new Map(); all.forEach(r => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})); };
   asF.box = asFill('asBox', cnt('box').map(([v, n]) => [v, v + ' (' + n + ')']), 'All boxes', asF.box);
   asF.brand = asFill('asBrand', cnt('brand').map(([v, n]) => [v, (AS_BRAND[v] || v) + ' (' + n + ')']), 'All brands', asF.brand);
+  { // models of the month with their counts; a ticked model that no longer exists is dropped
+    const mc = new Map(); all.forEach(r => mc.set(r.model, (mc.get(r.model) || 0) + 1));
+    asModelNames = [...mc.keys()].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, undefined, {numeric:true}));
+    for (const m of [...asF.models]) if (!mc.has(m)) asF.models.delete(m);
+    const n = asF.models.size, btn = $('btnAsModel');
+    btn.textContent = !n ? 'All models' : n === 1 ? asModelLabel([...asF.models][0]) : n + ' models';
+    btn.title = n ? [...asF.models].map(asModelLabel).join('\n') : 'Every model is listed';
+    btn.classList.toggle('on', n > 0); btn.setAttribute('aria-expanded', asModelOpen ? 'true' : 'false');
+    $('asModelPanel').style.display = asModelOpen ? '' : 'none';
+    if (asModelOpen){
+      $('asModelHint').textContent = (n ? n + ' of ' + asModelNames.length + ' ticked.' : 'Tick the models to list. Nothing ticked = every model.') + (asModelNames.length === 1 && asModelNames[0] === '' ? ' Model names come from the ServiceNow export: load it first.' : '');
+      $('asModelList').innerHTML = asModelNames.map((m, i) => '<label><input type="checkbox" data-model="' + i + '"' + (asF.models.has(m) ? ' checked' : '') + '>' + esc(asModelLabel(m)) + ' <span>(' + mc.get(m) + ')</span></label>').join('');
+    }
+  }
   $('asDate').value = asF.date; $('asTag').value = asF.tag; $('asKind').value = asF.kind; $('asDecom').value = asF.decom;
   $('asFromWrap').style.display = $('asToWrap').style.display = asF.date === 'custom' ? '' : 'none';
   const ids = new Set(all.map(r => r.id)); for (const id of [...asSel]) if (!ids.has(id)) asSel.delete(id);
@@ -2271,6 +2310,7 @@ function renderAssets(){
   if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
   if (asF.date) chips.push(['date', 'Scanned: ' + (asF.date === 'today' ? 'today' : asF.date === '7d' ? 'last 7 days' : (asF.from || 'start') + ' to ' + (asF.to || 'today'))]);
   if (asF.brand) chips.push(['brand', 'Brand: ' + (AS_BRAND[asF.brand] || asF.brand)]);
+  if (asF.models.size) chips.push(['model', asF.models.size === 1 ? 'Model: ' + asModelLabel([...asF.models][0]) : 'Models: ' + asF.models.size + ' of ' + asModelNames.length]);
   if (asF.decom) chips.push(['decom', 'Decom: ' + (asF.decom === 'done' ? 'decommissioned' : 'to do')]);
   if (asF.tag) chips.push(['tag', 'Asset tag: ' + (asF.tag === 'yes' ? 'on the label' : 'missing')]);
   $('asChips').innerHTML = chips.map(c => '<span class="aschip">' + esc(c[1]) + '<button data-chip="' + c[0] + '" aria-label="Remove filter ' + esc(c[1]) + '">×</button></span>').join('') +
@@ -2369,7 +2409,9 @@ function asRenderBatch(){
   $('asBatch').className = 'asbatch' + (p ? ' pend' : '');
   $('asBatchIdle').style.display = p ? 'none' : ''; $('asBatchPending').style.display = p ? '' : 'none';
   if (p){
-    $('asBatchPendingText').innerHTML = '<b>Batch of ' + p.n + ' copied</b> (' + {serial:'serials', asset:'asset tags', rows:'rows'}[p.kind] + '): ' + esc(p.first) + (p.n > 1 ? ' to ' + esc(p.last) : '') + '. Paste it in ServiceNow, then mark it here. ' + (el.length - Math.min(el.length, p.n)) + ' more to do after this one.';
+    $('asBatchPendingText').innerHTML = '<b>Batch of ' + p.n + ' copied</b> (' + {serial:'serials', asset:'asset tags', rows:'rows'}[p.kind] + '): ' + esc(p.first) + (p.n > 1 ? ' to ' + esc(p.last) : '') + '. Paste it in ServiceNow, then mark it here. ' + (el.length - Math.min(el.length, p.n)) + ' more to do after this one.' +
+      ((p.models && p.models.some(m => m[0])) ? '<br>In this batch: ' + p.models.slice(0, 4).map(m => m[1] + ' × ' + esc(asModelLabel(m[0]))).join(', ') + (p.models.length > 4 ? ' and ' + (p.models.length - 4) + ' more model' + (p.models.length - 4 === 1 ? '' : 's') : '') + '.' : '') +
+      (p.inW ? '<br><span class="aswarnw">' + p.inW + ' of ' + p.n + ' ' + (p.inW === 1 ? 'is' : 'are') + ' still under warranty (until ' + esc(p.maxW) + '). Make sure this batch is meant to be decommissioned.</span>' : '');
     return;
   }
   const done = asShown.filter(r => r.decom).length, need = asBatch.kind === 'rows' ? '' : asBatch.kind;
@@ -2391,13 +2433,24 @@ async function asBatchCopy(again){
     const rows = asBatchEligible().slice(0, asBatch.size);
     if (!rows.length) return toast('Nothing left to copy in this list', true);
     const lab = r => r.serial || r.asset;
-    p = {keys: rows.map(r => r.dkey), ids: new Set(rows.map(r => r.id)), kind: asBatch.kind, text: asBatchText(rows, asBatch.kind), n: rows.length, first: lab(rows[0]), last: lab(rows[rows.length - 1])};
+    const mc = new Map(); rows.forEach(r => mc.set(r.model, (mc.get(r.model) || 0) + 1));
+    const today = asDay(Date.now()), inW = rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.warranty) && r.warranty >= today);
+    p = {keys: rows.map(r => r.dkey), ids: new Set(rows.map(r => r.id)), kind: asBatch.kind, text: asBatchText(rows, asBatch.kind), n: rows.length, first: lab(rows[0]), last: lab(rows[rows.length - 1]),
+      models: [...mc.entries()].sort((a, b) => b[1] - a[1]), inW: inW.length, maxW: inW.map(r => r.warranty).sort().pop() || ''};
   }
   if (!(await asCopyText(p.text))) return toast('Could not copy: the browser refused access to the clipboard', true, 4500);
   asPending = p;
   renderAssets();
-  toast(p.n + ' ' + {serial:'serial', asset:'asset tag', rows:'row'}[p.kind] + (p.n === 1 ? '' : 's') + ' copied. Paste in ServiceNow, then click "Mark as Decommissioned"', false, 6000);
+  toast(p.n + ' ' + {serial:'serial', asset:'asset tag', rows:'row'}[p.kind] + (p.n === 1 ? '' : 's') + ' copied' + ((p.models && p.models[0] && p.models[0][0]) ? ': ' + p.models[0][1] + ' × ' + p.models[0][0] + (p.models.length > 1 ? ' and ' + (p.models.length - 1) + ' more model' + (p.models.length === 2 ? '' : 's') : '') : '') + (p.inW ? ' · ' + p.inW + ' still under warranty' : '') + '. Check the bar, paste in ServiceNow, then click "Mark as Decommissioned"', false, 8000);
 }
+$('btnAsModel').onclick = () => { asModelOpen = !asModelOpen; renderAssets(); };
+$('btnAsModelDone').onclick = () => { asModelOpen = false; renderAssets(); };
+$('btnAsModelNone').onclick = () => { asF.models.clear(); renderAssets(); };
+$('asModelList').addEventListener('change', e => {
+  const i = e.target && e.target.dataset ? e.target.dataset.model : undefined; if (i === undefined) return;
+  const m = asModelNames[+i]; e.target.checked ? asF.models.add(m) : asF.models.delete(m);
+  renderAssets();
+});
 $('btnAsBatchCopy').onclick = () => asBatchCopy(false);
 $('btnAsBatchAgain').onclick = () => asBatchCopy(true);
 $('btnAsBatchDiscard').onclick = () => { asPending = null; renderAssets(); toast('Batch discarded: nothing was marked'); };
@@ -2445,6 +2498,7 @@ $('asChips').addEventListener('click', e => {
   if (all || k === 'kind') asF.kind = '';
   if (all || k === 'box') asF.box = '';
   if (all || k === 'brand') asF.brand = '';
+  if (all || k === 'model') asF.models.clear();
   if (all || k === 'tag') asF.tag = '';
   if (all || k === 'decom') asF.decom = '';
   if (all || k === 'date'){ asF.date = asF.from = asF.to = ''; $('asFrom').value = $('asTo').value = ''; }
