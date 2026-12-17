@@ -2,13 +2,49 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.25.0
+  APP VERSION: 1.26.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.26.0 (2026-12-17) - Stockroom Inventory with groups, Disposal in two lists, Move to, and
+                        short model names.
+                        CATEGORIES: every device counted is in one of three places: Stockroom
+                        Inventory (the former "In stock"), Disposal > To be disposed soon, or
+                        Disposal > On hold (kept for a later disposal, for example Tech Refresh
+                        returns). The box still gives the default (disposal box = To be disposed
+                        soon, any other box = Stockroom Inventory); from now on a device can be
+                        moved on its own, and the move stays with the device (serial, or asset
+                        tag when it has none) through re-imports and months.
+                        MOVE TO: on the device list, tick devices or filter them (model, box,
+                        scan date, brand) and choose the destination; on the Disposal page,
+                        "Move the listed to" does the same for what the table lists. "Undo last
+                        move" reverses it. Devices already delivered to the vendor are left
+                        where they are.
+                        GROUPS: your own groups inside Stockroom Inventory (for example HP,
+                        Lenovo), created from "Move to > New group" or the Groups panel
+                        (rename, delete). They show in the menu with their totals, as a filter
+                        and as a column.
+                        MENU: Stockroom Inventory with its groups, Disposal with To be disposed
+                        soon and On hold, each with its total. Overview, charts, Reconcile and
+                        Restock follow the device, not only the box.
+                        DISPOSAL PAGE: Category and Model filters, tiles for both lists, the
+                        report and file name follow them. "Mark as delivered" only takes
+                        devices in To be disposed soon; On hold devices have to be moved first.
+                        Report gains Category and Model (ServiceNow). A column choice for the
+                        report is now kept exactly as ticked (unticking a later column was
+                        undone on reload).
+                        MODEL NAMES: the Model column, filter and reports show a short name
+                        (EliteBook 845 G8, ThinkPad X1 Carbon G11) worked out from the
+                        ServiceNow model, or from the part number on the label when ServiceNow
+                        has nothing. The "Model names" panel lists every source with its
+                        devices and lets you type the name to show; names are saved with the
+                        data. The original text stays in the column "Model (ServiceNow)".
+                        Restock and Cost Center keep the ServiceNow model.
+                        DECOMMISSION BATCHES: the bar says which categories a batch comes from
+                        and points out devices that are in Stockroom Inventory.
   v1.25.0 (2026-12-17) - Device list (Find a device / In stock): filter by model, and a batch
                         that says what is in it. MODEL FILTER: the Model button opens the list
                         of models with their device counts; tick one or several and only those
@@ -622,6 +658,27 @@
   .asmodels label{display:flex;align-items:center;gap:8px;min-height:30px}
   .asmodels label span{color:var(--muted)}
   .aswarnw{color:#6B4500;font-weight:700}
+  /* v1.26.0: menu sub-items, groups, move, model names */
+  #navGroups{display:contents}
+  .side .tabs button.sub{padding:6px 10px 6px 26px;font-size:13px;color:#A9B8C8}
+  .side .tabs button.sub.active{color:#1A0D00}
+  .side .tabs button .nl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .asmove{gap:6px}
+  .asmove label{font-size:13px;color:var(--muted);font-weight:600}
+  .asmove select,.asmove input,#dspMoveSel{font:inherit;font-size:13px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);max-width:240px}
+  .asgrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:38px}
+  .asgrow input{font:inherit;font-size:13px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);width:220px}
+  .asgrow span{color:var(--muted)}
+  .asmdl{width:100%;border-collapse:collapse;margin-top:8px}
+  .asmdl th{font-size:11.5px;text-align:left;color:var(--muted);font-weight:600;padding:4px 10px 4px 0}
+  .asmdl td{padding:3px 10px 3px 0;vertical-align:middle;font-size:13px}
+  .asmdl td.src{font-family:Consolas,Menlo,monospace;font-size:12.5px;word-break:break-word}
+  .asmdl input{font:inherit;font-size:13px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);width:100%;min-width:180px;max-width:320px}
+  .asmdl input.set{border-color:var(--orange)}
+  /* charts shrink with a narrower window instead of pushing the page wider */
+  .chartrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  @media (max-width:800px){.chartrow{grid-template-columns:minmax(0,1fr)}}
+  .chartcard{min-width:0}
   .dspexp{margin-top:10px;font-size:13px}
   .dspexp h4{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:12px 0 0}
   .dspcolgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 14px;margin-top:8px}
@@ -653,7 +710,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.25.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -661,9 +718,12 @@
     <button data-tab="boxes"><span class="ns">2</span><span class="nl">Boxes</span><span class="nc" id="navBoxes" title="Boxes counted this month / boxes registered"></span></button>
     <button data-tab="reconcile"><span class="ns">3</span><span class="nl">Reconcile</span><span class="nc" id="navRec" title="Differences still to check in the last reconcile run"></span></button>
     <div class="navsep"></div>
-    <button data-tab="assets"><span class="nl">Find a device</span><span class="nc" id="navAssets" title="Every device counted this month: in stock + for disposal"></span></button>
-    <button data-tab="assets" data-kind="stock"><span class="nl">In stock</span><span class="nc" id="navStock" title="Devices counted this month that are not in a disposal box"></span></button>
-    <button data-tab="disposal"><span class="nl">Disposal</span><span class="nc" id="navDisposal" title="Devices in disposal boxes that are still here (not yet delivered to the vendor)"></span></button>
+    <button data-tab="assets"><span class="nl">Find a device</span><span class="nc" id="navAssets" title="Every device counted this month: Stockroom Inventory + Disposal"></span></button>
+    <button data-tab="assets" data-kind="stock"><span class="nl">Stockroom Inventory</span><span class="nc" id="navStock" title="Devices counted this month that are not in Disposal"></span></button>
+    <div id="navGroups"></div>
+    <button data-tab="disposal"><span class="nl">Disposal</span><span class="nc" id="navDisposal" title="Disposal devices that are still here: to be disposed soon + on hold (not yet delivered to the vendor)"></span></button>
+    <button class="sub" data-tab="disposal" data-place="soon"><span class="nl">To be disposed soon</span><span class="nc" id="navSoon" title="Still here, leaving with the next disposal"></span></button>
+    <button class="sub" data-tab="disposal" data-place="hold"><span class="nl">On hold</span><span class="nc" id="navHold" title="Still here, kept for a later disposal"></span></button>
     <div class="navgrp">Planning</div>
     <button class="quiet" data-tab="restock"><span class="nl">Restock</span></button>
     <button class="quiet" data-tab="headcount"><span class="nl">Headcount</span></button>
@@ -739,7 +799,7 @@
     <div class="stats" id="monthStats"></div>
 
     <div class="chartrow">
-      <div class="chartcard"><h3>Devices per month <span class="chleg"><span><i style="background:#2B3A4A"></i>In stock</span><span><i style="background:#F26522"></i>For disposal</span><span><i style="background:#9AA7B4"></i>Delivered</span></span></h3><div class="cwrap"><canvas id="chTrend"></canvas></div></div>
+      <div class="chartcard"><h3>Devices per month <span class="chleg"><span><i style="background:#2B3A4A"></i>Stockroom Inventory</span><span><i style="background:#F26522"></i>To be disposed soon</span><span><i style="background:#3A7CA5"></i>On hold</span><span><i style="background:#9AA7B4"></i>Delivered</span></span></h3><div class="cwrap"><canvas id="chTrend"></canvas></div></div>
       <div class="chartcard"><h3>Devices per box · <span id="chBoxMonth"></span> <span class="chleg"><span><i style="background:#2B3A4A"></i>Stock box</span><span><i style="background:#F26522"></i>Disposal box</span><span><i style="background:#9AA7B4"></i>Carried over</span></span></h3><div class="cwrap"><canvas id="chBoxes"></canvas></div></div>
     </div>
 
@@ -807,7 +867,8 @@
     <div class="card">
       <div class="asfilters">
         <input type="text" id="assetSearch" aria-label="Search devices" placeholder="Scan or type: serial, asset tag, box, location, model">
-        <label class="asf">Stock<select id="asKind"><option value="">All devices</option><option value="stock">In stock</option><option value="disposal">For disposal</option><option value="delivered">Delivered to vendor</option></select></label>
+        <label class="asf">Category<select id="asKind"><option value="">All devices</option><option value="stock">Stockroom Inventory</option><option value="disposal">Disposal: all still here</option><option value="soon">Disposal: to be disposed soon</option><option value="hold">Disposal: on hold</option><option value="delivered">Delivered to vendor</option></select></label>
+        <label class="asf" id="asGroupWrap" style="display:none">Group<select id="asGroup"></select></label>
         <label class="asf">Box<select id="asBox"></select></label>
         <label class="asf">Scanned<select id="asDate"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select></label>
         <label class="asf" id="asFromWrap" style="display:none">From<input type="date" id="asFrom"></label>
@@ -821,9 +882,20 @@
         <div class="row"><b>Models</b><span id="asModelHint" style="color:var(--muted)"></span><button class="linkbtn" id="btnAsModelNone">Clear</button><button class="btn small" id="btnAsModelDone">Done</button></div>
         <div class="asmgrid" id="asModelList"></div>
       </div>
+      <div class="asmodels" id="asGroupPanel" style="display:none">
+        <div class="row"><b>Groups in Stockroom Inventory</b><span style="color:var(--muted)">Your own groups, for example HP or Lenovo. A device is in one group at a time. Fill a group with Move to, below.</span><button class="btn small" id="btnAsGroupDone">Done</button></div>
+        <div id="asGroupList" style="margin-top:6px"></div>
+        <div class="asgrow"><input type="text" id="asGroupNew" placeholder="Name of the new group" maxlength="40" autocomplete="off" aria-label="Name of the new group"><button class="btn small ghost" id="btnAsGroupAdd">Add group</button></div>
+      </div>
+      <div class="asmodels" id="asMdlPanel" style="display:none">
+        <div class="row"><b>Model names</b><span style="color:var(--muted)" id="asMdlHint"></span><button class="btn small" id="btnAsMdlDone">Done</button></div>
+        <div id="asMdlList"></div>
+      </div>
       <div class="row" style="justify-content:space-between;margin-top:10px">
         <div class="row" id="asChips"></div>
         <div class="row">
+          <button class="btn small ghost" id="btnAsGroups" aria-expanded="false">Groups</button>
+          <button class="btn small ghost" id="btnAsMdl" aria-expanded="false">Model names</button>
           <button class="btn small ghost" id="btnAsCols" aria-expanded="false">Columns</button>
           <button class="btn small" id="btnAsXlsx">Export Excel</button>
         </div>
@@ -854,6 +926,12 @@
         <button class="btn small ghost" id="btnAsSelMark" style="display:none">Mark as Decommissioned</button>
         <button class="btn small ghost" id="btnAsSelUnmark" style="display:none">Remove mark</button>
         <button class="linkbtn" id="btnAsClearSel" style="display:none">Clear selection</button>
+      </span>
+      <span class="row asmove">
+        <label for="asMoveSel">Move to</label><select id="asMoveSel"></select>
+        <input type="text" id="asMoveNew" placeholder="Name of the new group" maxlength="40" style="display:none;width:180px" autocomplete="off" aria-label="Name of the new group">
+        <button class="btn small" id="btnAsMove" disabled>Move</button>
+        <button class="linkbtn" id="btnAsMoveUndo" style="display:none">Undo last move</button>
       </span>
     </div>
     <div class="aswrap">
@@ -962,6 +1040,8 @@
           <label class="f">Box</label><select id="dspBoxSel"></select>
           <label class="f" for="dspStatusSel">Status</label><select id="dspStatusSel"><option value="here">Still here</option><option value="delivered">Delivered to vendor</option><option value="all">All</option></select>
           <label class="f" id="dspLotLbl" for="dspLotSel" style="display:none">Lot</label><select id="dspLotSel" style="display:none"></select>
+          <label class="f" for="dspPlaceSel">Category</label><select id="dspPlaceSel"><option value="">Soon + on hold</option><option value="soon">To be disposed soon</option><option value="hold">On hold</option></select>
+          <label class="f" for="dspModelSel">Model</label><select id="dspModelSel" style="max-width:220px"></select>
           <label class="f" for="dspDateSel">Scanned</label><select id="dspDateSel"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select>
           <span class="row" id="dspDateRange" style="display:none"><input type="date" id="dspFrom" aria-label="Scanned from"><span>to</span><input type="date" id="dspTo" aria-label="Scanned to"></span>
         </div>
@@ -985,6 +1065,15 @@
             <button class="btn small" id="btnDspDeliver">Mark as delivered</button>
             <button class="btn small ghost" id="btnDspUndeliver" style="display:none">Put back to Here</button>
             <button class="linkbtn" id="btnDspDelUndo" style="display:none">Undo last mark</button>
+          </span>
+        </div>
+        <div class="dspdel" id="dspMoveBar">
+          <span id="dspMoveText"></span>
+          <span class="row">
+            <label class="f" for="dspMoveSel">Move the listed to</label>
+            <select id="dspMoveSel"><option value="hold">On hold</option><option value="soon">To be disposed soon</option><option value="stock">Stockroom Inventory</option></select>
+            <button class="btn small ghost" id="btnDspMove">Move</button>
+            <button class="linkbtn" id="btnDspMoveUndo" style="display:none">Undo last move</button>
           </span>
         </div>
         <div class="dspdelform" id="dspDelForm" style="display:none">
@@ -1312,7 +1401,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.25.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.26.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1375,10 +1464,20 @@ function renderNavCounts(){
     set('navAssets', devices);
     set('navStock', sp.stock);
     set('navDisposal', (sp.disposal + sp.delivered) ? sp.disposal : '');
+    set('navSoon', (sp.disposal + sp.delivered) ? sp.soon : '');
+    set('navHold', (sp.disposal + sp.delivered) ? sp.hold : '');
+    { // the user's groups, under Stockroom Inventory
+      const box = document.getElementById('navGroups'), g = grpList(), per = {}; let none = 0;
+      if (g.length) for (const id in cur) for (const x of cur[id].serials){ if (placeOf(x, id) !== 'stock') continue; const gi = grpOfKey(devKey(x)); if (gi) per[gi] = (per[gi] || 0) + 1; else none++; }
+      const item = (gid, name, n) => '<button class="sub" data-tab="assets" data-kind="stock" data-group="' + esc(gid) + '" title="' + esc(name) + '"><span class="nl">' + esc(name) + '</span><span class="nc">' + n + '</span></button>';
+      const html = g.map(x => item(x.id, x.name, per[x.id] || 0)).join('') + ((g.length && none) ? item('-', 'No group', none) : '');
+      if (box && box.dataset.h !== html){ box.innerHTML = html; box.dataset.h = html; box.querySelectorAll('button').forEach(b => { b.onclick = () => navGo(b); }); }
+    }
     let rec = '';
     if (recResult){ const n = recResult.filter(r => ((r.status !== 'matched' && r.status !== 'exempt_storage' && r.status !== 'disposal') || r.used_after_count) && recActive(r)).length; rec = n ? n + ' to check' : 'clear'; }
     set('navRec', rec);
   }catch(e){ /* called before everything is defined: the next call fills it in */ }
+  try{ navSync(); }catch(e){ /* same */ }
 }
 
 const $ = id => document.getElementById(id);
@@ -1411,28 +1510,45 @@ const PAGE_HEAD = {
   assets:     ['Find a device', 'Every device counted in the current month. Filter, choose the columns, copy or export what is shown.'],
   import:     ['Import scans', 'Step 1: bring in the scanner files and the ServiceNow exports.'],
   reconcile:  ['Reconcile', 'Step 3: compare the count with ServiceNow and work through the differences.'],
-  disposal:   ['Disposal', 'Devices leaving stock: check each one against ServiceNow and export the report.'],
+  disposal:   ['Disposal', 'Devices leaving stock, in two lists: To be disposed soon and On hold. Check them against ServiceNow, export the report, mark what the vendor took.'],
   restock:    ['Restock', 'What to buy this month, by model, from the safety stock and the count.'],
   headcount:  ['Headcount', 'Joiners and leavers from the ServiceNow catalog export.'],
   costcenter: ['Cost Center', 'Which cost center reimburses each delivered PC.'],
-  stock:      ['In stock', 'Devices counted in the current month that are not in a disposal box. Filter, choose the columns, copy or export what is shown.'],
+  stock:      ['Stockroom Inventory', 'Devices counted in the current month that are not in Disposal. Filter, choose the columns, copy, export or move what is shown.'],
   backup:     ['Backup', 'Export or restore everything this page keeps in the browser.']
 };
-function setPageHead(tab){
-  const h = PAGE_HEAD[tab] || [tab, ''];
-  $('pageTitle').textContent = h[0]; $('pageSub').textContent = h[1];
-  document.title = h[0] + ' · Inventory Manager';
+function setPageHead(tab, part){
+  const h = PAGE_HEAD[tab] || [tab, ''], t = h[0] + (part ? ' › ' + part : '');
+  $('pageTitle').textContent = t; $('pageSub').textContent = h[1];
+  document.title = t + ' · Inventory Manager';
 }
 setPageHead('months');
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+function navGo(b){
   document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');
   $('panel-'+b.dataset.tab).classList.add('active');
   setPageHead(b.dataset.kind === 'stock' ? 'stock' : b.dataset.tab);
-  if (b.dataset.tab === 'assets'){ asF.kind = b.dataset.kind || ''; renderAssets(); setTimeout(()=>$('assetSearch').focus(), 50); }
-  if (b.dataset.tab === 'disposal') renderDisposal();
-});
+  if (b.dataset.tab === 'assets'){ asF.kind = b.dataset.kind || ''; asF.group = b.dataset.group || ''; renderAssets(); setTimeout(()=>$('assetSearch').focus(), 50); }
+  if (b.dataset.tab === 'disposal'){ dspF.place = b.dataset.place || ''; renderDisposal(); }
+  navSync();
+}
+// the menu has several doors to two pages (device list: everything, Stockroom Inventory, one group; Disposal: all, soon, on hold).
+// Keep the highlight and the page title on the door that matches the filters.
+function navSync(){
+  const ap = $('panel-assets').classList.contains('active'), dp = $('panel-disposal').classList.contains('active');
+  if (!ap && !dp) return;
+  const stock = asF.kind === 'stock';
+  document.querySelectorAll('.tabs button').forEach(b => {
+    let on = false;
+    if (ap && b.dataset.tab === 'assets') on = stock ? (b.dataset.kind === 'stock' && (b.dataset.group || '') === asF.group) : !b.dataset.kind;
+    if (dp && b.dataset.tab === 'disposal') on = (b.dataset.place || '') === dspF.place;
+    b.classList.toggle('active', on);
+  });
+  if (ap) setPageHead(stock ? 'stock' : 'assets', stock && asF.group ? (asF.group === '-' ? 'No group' : grpName(asF.group)) : '');
+  else setPageHead('disposal', dspF.place ? PLACE_T[dspF.place] : '');
+}
+document.querySelectorAll('.tabs button').forEach(b => { b.onclick = () => navGo(b); });
 
 /* ================= months ================= */
 /* Delivered to the vendor (v1.24.0): state.delivered[key] = {at:'YYYY-MM-DD', lot, vendor, ref, markedAt, batch}.
@@ -1443,24 +1559,120 @@ function devKey(s){
   return serial ? norm(serial) : (asset ? 'AT:' + norm(asset) : '');
 }
 function dlvOf(s){ const k = devKey(s); return (k && state.delivered) ? (state.delivered[k] || null) : null; }
+/* Categories, groups and model names (v1.26.0).
+   Every device counted is in one of three places: Stockroom Inventory ('stock'), Disposal > To be disposed soon ('soon'),
+   Disposal > On hold ('hold'). The box gives the default (disposal box = soon, any other box = stock). "Move to" writes
+   state.place[key] for one device, and that wins over the box from then on. key = serial (asset tag when there is none),
+   the key the Decommissioned and Delivered marks use, so a move follows the device through re-imports and months.
+   state.groups = [{id, name}] are the user's groups inside Stockroom Inventory; state.groupOf[key] = group id.
+   Delivered to the vendor stays a mark on top of a Disposal device. Nothing here is created until it is first used, so
+   opening the page does not change the saved data. */
+const PLACE_T = {stock:'Stockroom Inventory', soon:'To be disposed soon', hold:'On hold'};
+function placeOfKey(k, boxId){
+  const p = (k && state.place) ? state.place[k] : '';
+  return (p === 'stock' || p === 'soon' || p === 'hold') ? p : ((state.registry[boxId] && state.registry[boxId].disposal) ? 'soon' : 'stock');
+}
+const placeOf = (s, boxId) => placeOfKey(devKey(s), boxId);
+const grpList = () => Array.isArray(state.groups) ? state.groups : [];
+const grpName = id => { const g = grpList().find(x => x.id === id); return g ? g.name : ''; };
+const grpClean = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+function grpOfKey(k){ const g = (k && state.groupOf) ? state.groupOf[k] : ''; return (g && grpList().some(x => x.id === g)) ? g : ''; }
+function grpAdd(name){                                   // returns the id; a name that exists (any letter case) is reused
+  name = grpClean(name); if (!name) return '';
+  const hit = grpList().find(x => x.name.toLowerCase() === name.toLowerCase()); if (hit) return hit.id;
+  if (!Array.isArray(state.groups)) state.groups = [];
+  state.groupSeq = (state.groupSeq || 0) + 1;
+  const id = 'g' + state.groupSeq; state.groups.push({id, name}); return id;
+}
+const mvDestText = (place, group) => place === 'stock' ? PLACE_T.stock + (group ? ' › ' + grpName(group) : '') : 'Disposal › ' + PLACE_T[place];
+let mvLast = null;                                       // last move, for "Undo last move": {dest, prev:[[key, place, group]]}
+function mvApply(keys, place, group){
+  if (!state.place) state.place = {};
+  if (!state.groupOf) state.groupOf = {};
+  keys = [...new Set(keys.filter(Boolean))];
+  mvLast = {dest: mvDestText(place, group), prev: keys.map(k => [k, state.place[k] || '', state.groupOf[k] || ''])};
+  keys.forEach(k => { state.place[k] = place; if (place === 'stock' && group) state.groupOf[k] = group; else delete state.groupOf[k]; });
+  save();
+  return keys.length;
+}
+function mvUndo(){
+  if (!mvLast) return 0;
+  if (!state.place) state.place = {};
+  if (!state.groupOf) state.groupOf = {};
+  const n = mvLast.prev.length;
+  mvLast.prev.forEach(([k, p, g]) => { if (p) state.place[k] = p; else delete state.place[k]; if (g) state.groupOf[k] = g; else delete state.groupOf[k]; });
+  mvLast = null; save();
+  return n;
+}
+// a box shows under Disposal when at least one of its devices is there (an empty box: when it is flagged as a disposal box)
+function boxHasDisp(id, c){
+  const list = (c && c.serials) || [];
+  return list.length ? list.some(x => placeOf(x, id) !== 'stock') : !!(state.registry[id] && state.registry[id].disposal);
+}
+/* Short model names. The source of a device's model is the ServiceNow model text, or the part number on the label (without
+   its "#..." regional ending) when ServiceNow has nothing. state.modelNames[source in capitals] is the name the user typed;
+   without one the name is worked out: a known product code, else "family number generation" cut out of the text. */
+const MDL_CODES = {'48J76UC':'EliteBook 845 G8', '485H9UC':'EliteBook 835 G8', 'C3PV1UC':'ZBook 8 G1ak 14'};
+const MDL_FAMILY = /\b(EliteBook|ProBook|ZBook|EliteDesk|ProDesk|EliteOne|ProOne|Elite Dragonfly|Dragonfly|Elite x2|ThinkPad|ThinkCentre|ThinkStation|ThinkBook|IdeaPad|Latitude|Precision|OptiPlex|Surface)\b/i;
+const MDL_STOP = /^(HP|Hewlett-Packard|Lenovo|Dell|Microsoft|Notebook|PC|Mobile|Workstation|Laptop|Desktop|Tower|Mini|SFF|AI|Next|Base|Model|Series|for|with|Healthcare|Edition|Bundle|Wolf|IDS|UMA)$/i;
+const mdlCode = v => String(v || '').toUpperCase().split('#')[0].replace(/[^A-Z0-9]/g, '');
+const mdlKey = v => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
+const mdlIsCode = w => /^[A-Z0-9]{6,}(#[A-Z0-9]+)?$/i.test(w) && /\d/.test(w) && /[A-Z]/i.test(w);
+function mdlShorten(raw){
+  const t = String(raw || '').replace(/[\u00AE\u2122]/g, '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  const u = t.replace(/\b(\d{1,2})(?:st|nd|rd|th)\s+Gen(?:eration)?\b/ig, 'G$1').replace(/\bGen(?:eration)?\.?\s*(\d{1,2})\b/ig, 'G$1');   // "Gen 11", "11th Gen" -> G11
+  const fam = MDL_FAMILY.exec(u);
+  if (fam){
+    const rest = u.slice(fam.index + fam[0].length).split(/[\s,()]+/).filter(Boolean);
+    const out = [fam[0]]; let hasNum = false;
+    const sizeAt = i => { const a = rest[i] || '', b = rest[i + 1] || '';                       // "14 inch", "14-inch", 14"
+      if (/^\d{2}(\.\d)?(-?inch|in|")$/i.test(a)) return [a.replace(/[^0-9.]/g, ''), 1];
+      if (/^\d{2}(\.\d)?$/.test(a) && /^(-?inch|in|")$/i.test(b)) return [a, 2];
+      return null; };
+    for (let i = 0; i < rest.length && out.length < 5; i++){
+      const w = rest[i], sz = sizeAt(i);
+      if (sz){ if (!hasNum) out.push(sz[0]); i += sz[1] - 1; continue; }                         // the screen size only names the model when there is no model number (ZBook Firefly 14)
+      if (/^G\d{1,2}[a-z]{0,2}$/i.test(w)){ out.push('G' + w.slice(1)); const after = sizeAt(i + 1); if (after && !hasNum) out.push(after[0]); break; }
+      if (MDL_STOP.test(w) || mdlIsCode(w)) break;
+      if (/^\d{3,4}[a-z]{0,2}$/i.test(w)) hasNum = true;
+      out.push(w);
+    }
+    if (out.length > 1) return out.join(' ');
+  }
+  const cut = t.replace(/^(Hewlett[- ]Packard|HP Inc\.?|HP|Lenovo|Dell Inc\.?|Dell|Apple|Microsoft)\s+/i, '').split(' ').filter(w => !/#/.test(w)).join(' ').replace(/\s+(Notebook|Laptop)( PC)?$/i, '').trim();
+  return cut || t;
+}
+function mdlAuto(src){
+  if (!src) return '';
+  for (const tok of String(src).toUpperCase().split(/[\s,;()]+/)){ const c = tok.split('#')[0]; if (MDL_CODES[c]) return MDL_CODES[c]; }
+  return mdlShorten(src);
+}
+const mdlSource = (raw, part) => String(raw || '').replace(/\s+/g, ' ').trim() || mdlCode(part);
+function mdlName(raw, part){
+  const src = mdlSource(raw, part); if (!src) return '';
+  const own = state.modelNames ? state.modelNames[mdlKey(src)] : '';
+  return own || mdlAuto(src);
+}
 // a disposal box that left the building: every device of its most recent count was delivered
 function boxGone(id){
-  const b = state.registry[id]; if (!b || !b.disposal || !state.delivered) return false;
+  const b = state.registry[id]; if (!b || !state.delivered) return false;
   const labels = Object.keys(state.months || {}).sort();
   for (let i = labels.length - 1; i >= 0; i--){
     const c = (state.months[labels[i]].counts || {})[id];
-    if (c) return c.serials.length > 0 && c.serials.every(x => dlvOf(x));
+    if (c) return c.serials.length > 0 && c.serials.every(x => placeOf(x, id) !== 'stock' && dlvOf(x));
   }
   return false;
 }
-// devices and boxes of one month, split by the kind of box (a disposal box makes its devices "for disposal");
-// disposal = still here, delivered = already handed to the vendor
+// devices and boxes of one month, split by where each device is: stock = Stockroom Inventory, soon / hold = the two Disposal
+// lists (still here), disposal = soon + hold, delivered = already handed to the vendor
 function splitCounts(counts){
-  const o = {stock:0, disposal:0, delivered:0, stockBoxes:0, disposalBoxes:0};
+  const o = {stock:0, soon:0, hold:0, disposal:0, delivered:0, stockBoxes:0, disposalBoxes:0};
   for (const id in counts){
-    const d = !!(state.registry[id] && state.registry[id].disposal), n = counts[id].serials.length;
-    if (d){ for (const x of counts[id].serials) dlvOf(x) ? o.delivered++ : o.disposal++; o.disposalBoxes++; } else { o.stock += n; o.stockBoxes++; }
+    (state.registry[id] && state.registry[id].disposal) ? o.disposalBoxes++ : o.stockBoxes++;      // boxes keep the kind they were given
+    for (const x of counts[id].serials){ const p = placeOf(x, id); if (p === 'stock') o.stock++; else if (dlvOf(x)) o.delivered++; else o[p]++; }
   }
+  o.disposal = o.soon + o.hold;
   return o;
 }
 function renderMonths(){
@@ -1485,9 +1697,10 @@ function renderMonths(){
   const missingVisibleN = missing.filter(id => !(cm().hiddenMissing||[]).includes(id)).length;
   $('monthStats').innerHTML =
     stat(countedBoxes + ' / ' + reg.length, 'Boxes counted', '', sp.disposalBoxes ? sp.stockBoxes + ' stock · ' + sp.disposalBoxes + ' disposal' : '') +
-    stat(items, 'Devices this month', '', 'in stock + for disposal' + (sp.delivered ? ' + delivered' : '')) +
-    stat(sp.stock, 'In stock') +
-    stat(sp.disposal, 'For disposal', '', sp.delivered ? 'still here' : '') +
+    stat(items, 'Devices this month', '', 'inventory + disposal' + (sp.delivered ? ' + delivered' : '')) +
+    stat(sp.stock, 'Stockroom Inventory') +
+    stat(sp.soon, 'To be disposed soon', '', sp.delivered ? 'still here' : '') +
+    stat(sp.hold, 'On hold', '', 'disposal, later') +
     (sp.delivered ? stat(sp.delivered, 'Delivered to vendor') : '') +
     stat(carried, 'Carried over') +
     stat(changed, 'Changed vs ' + (prevLabel||'—'), changed? 'warnstat':'') +
@@ -1525,7 +1738,7 @@ function renderMonths(){
     return '<div class="folder'+(l===viewedMonth?' activefolder':'')+'" data-month="'+l+'">'+
       '<div class="fbadge">'+(l===state.current?'<span class="pill info">current</span>':(m.closedAt?'<span class="pill gray">closed</span>':''))+'</div>'+
       '<div class="ficon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><div class="flabel">'+l+'</div>'+
-      '<div class="fmeta">'+bx+' box(es) · '+it+' device(s)</div>'+((fs.disposal || fs.delivered) ? '<div class="fmeta">'+fs.stock+' in stock · '+fs.disposal+' for disposal'+(fs.delivered ? ' · '+fs.delivered+' delivered' : '')+'</div>' : '')+'</div>';
+      '<div class="fmeta">'+bx+' box(es) · '+it+' device(s)</div>'+((fs.disposal || fs.delivered) ? '<div class="fmeta">'+fs.stock+' inventory · '+fs.soon+' disposal soon'+(fs.hold ? ' · '+fs.hold+' on hold' : '')+(fs.delivered ? ' · '+fs.delivered+' delivered' : '')+'</div>' : '')+'</div>';
   }).join('');
   document.querySelectorAll('[data-month]').forEach(f => f.onclick = () => {
     viewedMonth = (viewedMonth === f.dataset.month) ? null : f.dataset.month;
@@ -1600,8 +1813,9 @@ function renderMonthCharts(vLabel, vCounts){
   mkChart('chTrend', {
     type:'bar',
     data:{labels, datasets:[
-      {label:'In stock', data: labels.map(l => splitCounts(countsOf(l)).stock), backgroundColor:'#2B3A4A', borderRadius:4, maxBarThickness:46},
-      {label:'For disposal', data: labels.map(l => splitCounts(countsOf(l)).disposal), backgroundColor:'#F26522', borderRadius:4, maxBarThickness:46},
+      {label:'Stockroom Inventory', data: labels.map(l => splitCounts(countsOf(l)).stock), backgroundColor:'#2B3A4A', borderRadius:4, maxBarThickness:46},
+      {label:'To be disposed soon', data: labels.map(l => splitCounts(countsOf(l)).soon), backgroundColor:'#F26522', borderRadius:4, maxBarThickness:46},
+      {label:'On hold', data: labels.map(l => splitCounts(countsOf(l)).hold), backgroundColor:'#3A7CA5', borderRadius:4, maxBarThickness:46},
       {label:'Delivered to vendor', data: labels.map(l => splitCounts(countsOf(l)).delivered), backgroundColor:'#9AA7B4', borderRadius:4, maxBarThickness:46}
     ]},
     options:{responsive:true, maintainAspectRatio:false,
@@ -2125,7 +2339,7 @@ function allAssets(){
   for (const id in cur){
     const b = state.registry[id] || {};
     for (const s of cur[id].serials)
-      rows.push({serial:s.value, type:s.type, box:id, location:b.location||'', status:b.status||'deleted', at:s.at, carried:!!cur[id].carriedOver});
+      rows.push({serial:s.value, type:s.type, box:id, location:b.location||'', status:b.status||'deleted', at:s.at, carried:!!cur[id].carriedOver, disp: placeOf(s, id) !== 'stock'});
   }
   return rows;
 }
@@ -2134,9 +2348,12 @@ const AS_COLS = [
   {k:'serial',    t:'Serial',       mono:true, lock:true},
   {k:'asset',     t:'Asset tag',    mono:true},
   {k:'model',     t:'Model'},
+  {k:'modelRaw',  t:'Model (ServiceNow)'},
   {k:'brand',     t:'Brand'},
   {k:'part',      t:'Part number',  mono:true},
   {k:'warranty',  t:'Warranty end', mono:true},
+  {k:'cat',       t:'Category'},
+  {k:'group',     t:'Group'},
   {k:'box',       t:'Box',          mono:true},
   {k:'location',  t:'Location',     mono:true},
   {k:'status',    t:'Box status'},
@@ -2157,9 +2374,10 @@ function asLoadCols(){
   return AS_DEFAULT.slice();
 }
 let asCols = asLoadCols();
-const asF = {kind:'', box:'', date:'', from:'', to:'', brand:'', tag:'', decom:'', models:new Set()};   // models: empty = every model
+const asF = {kind:'', group:'', box:'', date:'', from:'', to:'', brand:'', tag:'', decom:'', models:new Set()};   // models: empty = every model; group: '' = all, '-' = no group, else a group id
+let asGroupOpen = false, asMdlOpen = false, asMdlSig = '';
 let asModelNames = [], asModelOpen = false;
-const asModelLabel = m => m || '(no model: not in the ServiceNow export)';
+const asModelLabel = m => m || '(no model: not in ServiceNow, no part number on the label)';
 /* Decommissioned marks: state.decom[key] = {at, batch}. The key is the serial (asset tag when a device has none), so the mark
    follows the device through re-imports and months. It is a note of this tool: nothing is sent to ServiceNow. */
 const AS_BATCH_KEY = KEY + '-batch';
@@ -2192,10 +2410,13 @@ function assetRows(){
       const c = idx ? ((serial && idx.bySerial.get(norm(serial))) || (asset && idx.byAsset.get(norm(asset))) || null) : null;
       const wd = (c && dspParseDate(c.warranty)) || dspParseDate(s.warranty);
       const dkey = asDecomKey(serial, asset), dm = (dkey && state.decom) ? state.decom[dkey] : null;
-      rows.push({id: id + '|' + s.value, dkey, decom: dm ? dm.at : '', serial, asset, model: c ? String(c.model || '') : '', brand: s.brand || (serial ? dspGuessBrand(serial) : ''),
+      const place = placeOfKey(dkey, id), gid = place === 'stock' ? grpOfKey(dkey) : '', modelRaw = c ? String(c.model || '').trim() : '';
+      const dlv = (place !== 'stock' && dkey && state.delivered && state.delivered[dkey]) ? state.delivered[dkey].at : '';
+      rows.push({id: id + '|' + s.value, dkey, decom: dm ? dm.at : '', serial, asset, model: mdlName(modelRaw, s.part), modelRaw, modelSrc: mdlSource(modelRaw, s.part), brand: s.brand || (serial ? dspGuessBrand(serial) : ''),
+        place, gid, group: gid ? grpName(gid) : '', cat: dlv ? 'Delivered to vendor' : PLACE_T[place],
         part: String(s.part || ''), warranty: wd ? wd.toISOString().slice(0, 10) : String(s.warranty || ''), box: id, location: b.location || '',
         status: b.status || 'deleted', at: s.at || '', by: String(s.scannedBy || ''), assetCmdb: c ? String(c.asset || '') : '',
-        carried: !!cur[id].carriedOver, disposal: !!b.disposal, delivered: (b.disposal && dkey && state.delivered && state.delivered[dkey]) ? state.delivered[dkey].at : ''});
+        carried: !!cur[id].carriedOver, disposal: place !== 'stock', delivered: dlv});
     }
   }
   return rows;
@@ -2205,9 +2426,11 @@ function asFiltered(all){
   q = q.split('|LOC:')[0].replace(/^LOC:/,'');
   const nq = norm(q), today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
   return all.filter(r => {
-    if (q && !((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q))) return false;
+    if (q && !((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q) || r.modelRaw.toUpperCase().includes(q) || r.group.toUpperCase().includes(q))) return false;
     if (asF.kind === 'stock' && r.disposal) return false;
     if (asF.kind === 'disposal' && !(r.disposal && !r.delivered)) return false;
+    if ((asF.kind === 'soon' || asF.kind === 'hold') && !(r.place === asF.kind && !r.delivered)) return false;
+    if (asF.group && (r.disposal || (asF.group === '-' ? !!r.gid : r.gid !== asF.group))) return false;
     if (asF.kind === 'delivered' && !(r.disposal && r.delivered)) return false;
     if (asF.box && r.box !== asF.box) return false;
     if (asF.brand && r.brand !== asF.brand) return false;
@@ -2242,7 +2465,7 @@ function asCell(r, c){
   const v = asText(r, c.k);
   if (c.k === 'serial') return (v ? '<b>' + esc(v) + '</b>' : '<span class="pill warn">missing</span>') + (r.decom ? ' <span class="pill ok" title="Marked on ' + esc(new Date(r.decom).toLocaleString()) + '">Decommissioned</span>' : '') + (r.delivered ? ' <span class="pill gray" title="Delivered to the vendor on ' + esc(r.delivered) + '">Delivered</span>' : '');
   if (c.k === 'asset') return v ? esc(v) : '<span class="pill warn">missing</span>';
-  if (c.k === 'box') return esc(v) + (r.carried ? ' <span class="pill info">carried</span>' : '') + (r.disposal ? ' <span class="pill gray">disposal</span>' : '');
+  if (c.k === 'box') return esc(v) + (r.carried ? ' <span class="pill info">carried</span>' : '') + (r.place === 'hold' ? ' <span class="pill warn">on hold</span>' : r.disposal ? ' <span class="pill gray">disposal</span>' : '');
   if (c.k === 'status') return '<span class="status ' + esc(v) + '">' + esc(v) + '</span>';
   return esc(v);
 }
@@ -2262,6 +2485,19 @@ function asRenderBar(total){
   ['btnAsCopySerial','btnAsCopyTag','btnAsCopyRows'].forEach(id => { $(id).title = tip; $(id).disabled = !m; });
   $('btnAsXlsx').title = n ? 'Exports the ' + n + ' selected' : 'Exports all ' + m + ' device' + plural + ' shown';
   $('btnAsClearSel').style.display = $('btnAsSelMark').style.display = $('btnAsSelUnmark').style.display = n ? '' : 'none';
+  { // Move to: the ticked devices, or everything the filters show
+    const mv = $('asMoveSel'), keep = mv.value, g = grpList();
+    mv.innerHTML = '<option value="">Choose where</option><optgroup label="Stockroom Inventory"><option value="stock:">' + (g.length ? 'No group' : 'Stockroom Inventory') + '</option>' +
+      g.map(x => '<option value="stock:' + esc(x.id) + '">' + esc(x.name) + '</option>').join('') + '<option value="new">New group…</option></optgroup>' +
+      '<optgroup label="Disposal"><option value="soon">To be disposed soon</option><option value="hold">On hold</option></optgroup>';
+    mv.value = [...mv.options].some(o => o.value === keep) ? keep : '';
+    $('asMoveNew').style.display = mv.value === 'new' ? '' : 'none';
+    const tn = (n ? asShown.filter(r => asSel.has(r.id)) : asShown).filter(r => r.dkey && !r.delivered).length;
+    $('btnAsMove').textContent = n ? 'Move ' + tn + ' selected' : 'Move all ' + tn + ' shown';
+    $('btnAsMove').disabled = !mv.value || !tn;
+    $('btnAsMoveUndo').style.display = mvLast ? '' : 'none';
+    if (mvLast) $('btnAsMoveUndo').textContent = 'Undo last move (' + mvLast.prev.length + ')';
+  }
   const all = $('asAll'); if (all){ all.checked = !!m && n === m; all.indeterminate = n > 0 && n < m; }
 }
 function asRenderCols(){
@@ -2278,13 +2514,40 @@ function renderAssets(){
   // totals of the whole month, whatever the filters say
   const withTag = all.filter(r => r.asset).length, noTag = all.length - withTag;
   const st = (n, l, cls) => '<div class="stat ' + (cls || '') + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
-  const nDisp = all.filter(r => r.disposal).length, nDlv = all.filter(r => r.delivered).length;
-  $('assetStats').innerHTML = st(all.length, 'Devices in ' + esc(state.current)) + st(all.length - nDisp, 'In stock') + st(nDisp - nDlv, 'For disposal') + (nDlv ? st(nDlv, 'Delivered to vendor') : '') + st(new Set(all.map(r => r.box)).size, 'Boxes with devices') +
+  const nDisp = all.filter(r => r.disposal).length, nDlv = all.filter(r => r.delivered).length, nHold = all.filter(r => r.place === 'hold' && !r.delivered).length;
+  $('assetStats').innerHTML = st(all.length, 'Devices in ' + esc(state.current)) + st(all.length - nDisp, 'Stockroom Inventory') + st(nDisp - nDlv - nHold, 'To be disposed soon') + st(nHold, 'On hold') + (nDlv ? st(nDlv, 'Delivered to vendor') : '') + st(new Set(all.map(r => r.box)).size, 'Boxes with devices') +
     st(withTag, 'With asset tag') + st(noTag, 'Asset tag missing', noTag ? 'warnstat' : '');
   // filter lists follow the data
   const cnt = k => { const m = new Map(); all.forEach(r => { if (r[k]) m.set(r[k], (m.get(r[k]) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})); };
   asF.box = asFill('asBox', cnt('box').map(([v, n]) => [v, v + ' (' + n + ')']), 'All boxes', asF.box);
   asF.brand = asFill('asBrand', cnt('brand').map(([v, n]) => [v, (AS_BRAND[v] || v) + ' (' + n + ')']), 'All brands', asF.brand);
+  { // groups of Stockroom Inventory: filter, panel
+    const g = grpList(), inv = all.filter(r => !r.disposal), per = {}; inv.forEach(r => { per[r.gid || '-'] = (per[r.gid || '-'] || 0) + 1; });
+    $('asGroupWrap').style.display = g.length ? '' : 'none';
+    asF.group = asFill('asGroup', g.map(x => [x.id, x.name + ' (' + (per[x.id] || 0) + ')']).concat(g.length ? [['-', 'No group (' + (per['-'] || 0) + ')']] : []), 'All groups', asF.group);
+    $('asGroupPanel').style.display = asGroupOpen ? '' : 'none';
+    $('btnAsGroups').setAttribute('aria-expanded', asGroupOpen ? 'true' : 'false');
+    $('btnAsGroups').textContent = 'Groups' + (g.length ? ' (' + g.length + ')' : '');
+    if (asGroupOpen && !$('asGroupList').contains(document.activeElement))
+      $('asGroupList').innerHTML = g.length ? g.map(x => '<div class="asgrow"><input type="text" data-grename="' + esc(x.id) + '" value="' + esc(x.name) + '" maxlength="40" autocomplete="off" aria-label="Name of the group"><span>' + (per[x.id] || 0) + ' device' + ((per[x.id] || 0) === 1 ? '' : 's') + '</span><button class="linkbtn" data-gshow="' + esc(x.id) + '">Show</button><button class="linkbtn" data-gdel="' + esc(x.id) + '">Delete group</button></div>').join('')
+        : '<p class="hint" style="margin:4px 0">No group yet. ' + (per['-'] || 0) + ' device' + ((per['-'] || 0) === 1 ? ' is' : 's are') + ' in Stockroom Inventory.</p>';
+  }
+  { // model names: every source (ServiceNow model, or the part number on the label) with the name shown for it
+    $('asMdlPanel').style.display = asMdlOpen ? '' : 'none';
+    $('btnAsMdl').setAttribute('aria-expanded', asMdlOpen ? 'true' : 'false');
+    if (asMdlOpen){
+      const src = new Map(); all.forEach(r => { if (r.modelSrc) src.set(r.modelSrc, (src.get(r.modelSrc) || 0) + 1); });
+      const list = [...src.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric:true})), names = state.modelNames || {};
+      const sig = list.map(x => x[0] + '=' + x[1] + '=' + (names[mdlKey(x[0])] || '')).join('|');
+      $('asMdlHint').textContent = list.length ? 'The name shown in the Model column, the Model filter and the Disposal report. Leave a field empty to use the automatic name. Saved with the data, for every computer.' : 'Nothing to name yet: no device has a ServiceNow model or a part number on its label.';
+      if (sig !== asMdlSig && !$('asMdlList').contains(document.activeElement)){   // not while a name is being typed: the field would lose the cursor
+        asMdlSig = sig;
+        $('asMdlList').innerHTML = list.length ? '<table class="asmdl"><thead><tr><th>ServiceNow model, or part number on the label</th><th>Devices</th><th>Name shown</th></tr></thead><tbody>' +
+          list.map(([m, n], i) => { const own = names[mdlKey(m)] || ''; return '<tr><td class="src">' + esc(m) + '</td><td>' + n + '</td><td><input type="text" data-mdl="' + i + '" class="' + (own ? 'set' : '') + '" value="' + esc(own) + '" placeholder="' + esc(mdlAuto(m)) + '" maxlength="60" autocomplete="off" aria-label="Name shown for ' + esc(m) + '"></td></tr>'; }).join('') + '</tbody></table>' : '';
+        $('asMdlList')._src = list.map(x => x[0]);
+      }
+    }
+  }
   { // models of the month with their counts; a ticked model that no longer exists is dropped
     const mc = new Map(); all.forEach(r => mc.set(r.model, (mc.get(r.model) || 0) + 1));
     asModelNames = [...mc.keys()].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, undefined, {numeric:true}));
@@ -2295,7 +2558,7 @@ function renderAssets(){
     btn.classList.toggle('on', n > 0); btn.setAttribute('aria-expanded', asModelOpen ? 'true' : 'false');
     $('asModelPanel').style.display = asModelOpen ? '' : 'none';
     if (asModelOpen){
-      $('asModelHint').textContent = (n ? n + ' of ' + asModelNames.length + ' ticked.' : 'Tick the models to list. Nothing ticked = every model.') + (asModelNames.length === 1 && asModelNames[0] === '' ? ' Model names come from the ServiceNow export: load it first.' : '');
+      $('asModelHint').textContent = (n ? n + ' of ' + asModelNames.length + ' ticked.' : 'Tick the models to list. Nothing ticked = every model.') + (asModelNames.length === 1 && asModelNames[0] === '' ? ' Model names come from the ServiceNow export, or from the part number on the label: load the export first.' : '');
       $('asModelList').innerHTML = asModelNames.map((m, i) => '<label><input type="checkbox" data-model="' + i + '"' + (asF.models.has(m) ? ' checked' : '') + '>' + esc(asModelLabel(m)) + ' <span>(' + mc.get(m) + ')</span></label>').join('');
     }
   }
@@ -2306,7 +2569,8 @@ function renderAssets(){
   // active filters, each removable
   const q = $('assetSearch').value.trim(), chips = [];
   if (q) chips.push(['q', 'Search: ' + q]);
-  if (asF.kind) chips.push(['kind', 'Stock: ' + (asF.kind === 'disposal' ? 'for disposal' : asF.kind === 'delivered' ? 'delivered to vendor' : 'in stock')]);
+  if (asF.kind) chips.push(['kind', 'Category: ' + ({disposal:'Disposal, all still here', soon:'To be disposed soon', hold:'On hold', delivered:'Delivered to vendor'}[asF.kind] || 'Stockroom Inventory')]);
+  if (asF.group) chips.push(['group', 'Group: ' + (asF.group === '-' ? 'no group' : grpName(asF.group))]);
   if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
   if (asF.date) chips.push(['date', 'Scanned: ' + (asF.date === 'today' ? 'today' : asF.date === '7d' ? 'last 7 days' : (asF.from || 'start') + ' to ' + (asF.to || 'today'))]);
   if (asF.brand) chips.push(['brand', 'Brand: ' + (AS_BRAND[asF.brand] || asF.brand)]);
@@ -2336,7 +2600,7 @@ function renderAssets(){
   }
   const notes = [];
   if (asShown.length > AS_MAX) notes.push('The table draws the first ' + AS_MAX + ' of ' + asShown.length + ' rows. Copy and Export take all ' + asShown.length + '.');
-  if (asCols.some(k => k === 'model' || k === 'assetCmdb') && !dspIndex() && all.length) notes.push('Model and the ServiceNow asset tag come from the ServiceNow export: load it in Import scans or Reconcile and they fill in.');
+  if (asCols.some(k => k === 'model' || k === 'assetCmdb') && !dspIndex() && all.length) notes.push('Model and the ServiceNow asset tag come from the ServiceNow export: load it in Import scans or Reconcile and they fill in. Until then Model shows the part number on the label, when there is one.');
   $('assetNote').style.display = notes.length ? '' : 'none'; $('assetNote').textContent = notes.join(' ');
   asRenderBar(all.length);
   asRenderBatch();
@@ -2411,6 +2675,8 @@ function asRenderBatch(){
   if (p){
     $('asBatchPendingText').innerHTML = '<b>Batch of ' + p.n + ' copied</b> (' + {serial:'serials', asset:'asset tags', rows:'rows'}[p.kind] + '): ' + esc(p.first) + (p.n > 1 ? ' to ' + esc(p.last) : '') + '. Paste it in ServiceNow, then mark it here. ' + (el.length - Math.min(el.length, p.n)) + ' more to do after this one.' +
       ((p.models && p.models.some(m => m[0])) ? '<br>In this batch: ' + p.models.slice(0, 4).map(m => m[1] + ' × ' + esc(asModelLabel(m[0]))).join(', ') + (p.models.length > 4 ? ' and ' + (p.models.length - 4) + ' more model' + (p.models.length - 4 === 1 ? '' : 's') : '') + '.' : '') +
+      ((p.cats && p.cats.length) ? '<br>Category: ' + p.cats.map(c => c[1] + ' × ' + esc(c[0])).join(', ') + '.' : '') +
+      (p.inStock ? '<br><span class="aswarnw">' + p.inStock + ' of ' + p.n + ' ' + (p.inStock === 1 ? 'is' : 'are') + ' in Stockroom Inventory, not in Disposal. Make sure ' + (p.inStock === 1 ? 'it is' : 'they are') + ' meant to be decommissioned.</span>' : '') +
       (p.inW ? '<br><span class="aswarnw">' + p.inW + ' of ' + p.n + ' ' + (p.inW === 1 ? 'is' : 'are') + ' still under warranty (until ' + esc(p.maxW) + '). Make sure this batch is meant to be decommissioned.</span>' : '');
     return;
   }
@@ -2420,6 +2686,7 @@ function asRenderBatch(){
   $('btnAsBatchCopy').disabled = !n;
   $('asBatchInfo').textContent = !asShown.length ? '' :
     (el.length ? el.length + ' to do' + ' · ' + Math.ceil(el.length / asBatch.size) + ' batch' + (Math.ceil(el.length / asBatch.size) === 1 ? '' : 'es') : 'Nothing left to copy in this list') +
+    ((() => { const cc = new Map(); el.forEach(r => cc.set(r.cat, (cc.get(r.cat) || 0) + 1)); return cc.size > 1 ? ' · mixed: ' + [...cc.entries()].sort((a, b) => b[1] - a[1]).map(c => c[1] + ' ' + c[0]).join(' + ') : ''; })()) +
     (done ? ' · ' + done + ' decommissioned' : '') + ' · ' + asShown.length + ' shown' +
     (skip ? ' · ' + skip + ' without ' + (need === 'asset' ? 'an asset tag' : 'a serial') + ' left out' : '');
   let last = 0, lastN = 0;
@@ -2435,8 +2702,10 @@ async function asBatchCopy(again){
     const lab = r => r.serial || r.asset;
     const mc = new Map(); rows.forEach(r => mc.set(r.model, (mc.get(r.model) || 0) + 1));
     const today = asDay(Date.now()), inW = rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.warranty) && r.warranty >= today);
+    const cc = new Map(); rows.forEach(r => cc.set(r.cat, (cc.get(r.cat) || 0) + 1));
     p = {keys: rows.map(r => r.dkey), ids: new Set(rows.map(r => r.id)), kind: asBatch.kind, text: asBatchText(rows, asBatch.kind), n: rows.length, first: lab(rows[0]), last: lab(rows[rows.length - 1]),
-      models: [...mc.entries()].sort((a, b) => b[1] - a[1]), inW: inW.length, maxW: inW.map(r => r.warranty).sort().pop() || ''};
+      models: [...mc.entries()].sort((a, b) => b[1] - a[1]), inW: inW.length, maxW: inW.map(r => r.warranty).sort().pop() || '',
+      cats: [...cc.entries()].sort((a, b) => b[1] - a[1]), inStock: rows.filter(r => r.place === 'stock').length};
   }
   if (!(await asCopyText(p.text))) return toast('Could not copy: the browser refused access to the clipboard', true, 4500);
   asPending = p;
@@ -2478,13 +2747,70 @@ $('btnAsSelUnmark').onclick = () => { const n = asSelKeys().filter(k => k && sta
 $('assetSearch').addEventListener('input', renderAssets);
 $('assetSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ renderAssets(); $('assetSearch').select(); } });
 // the menu has two doors to this page: Find a device (everything) and In stock. Keep the highlight on the one that matches the Stock filter.
-function asSyncNav(){
-  if (!$('panel-assets').classList.contains('active')) return;
-  const stock = asF.kind === 'stock';
-  document.querySelectorAll('.tabs button[data-tab="assets"]').forEach(b => b.classList.toggle('active', (b.dataset.kind === 'stock') === stock));
-  setPageHead(stock ? 'stock' : 'assets');
-}
-$('asKind').onchange = () => { asF.kind = $('asKind').value; renderAssets(); asSyncNav(); };
+function asSyncNav(){ navSync(); }
+$('asKind').onchange = () => { asF.kind = $('asKind').value; if (asF.kind !== 'stock') asF.group = ''; renderAssets(); asSyncNav(); };
+$('asGroup').onchange = () => { asF.group = $('asGroup').value; if (asF.group) asF.kind = 'stock'; renderAssets(); asSyncNav(); };
+/* ---- Move to, groups, model names (v1.26.0) ---- */
+$('asMoveSel').onchange = () => { asRenderBar(); if ($('asMoveSel').value === 'new'){ try{ $('asMoveNew').focus(); }catch(e){} } };
+$('asMoveNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAsMove').click(); });
+$('btnAsMove').onclick = () => {
+  const v = $('asMoveSel').value; if (!v) return;
+  const picked = asShown.some(r => asSel.has(r.id)), rows = asTarget(), ok = rows.filter(r => r.dkey && !r.delivered), left = rows.length - ok.length;
+  if (!ok.length) return toast(left ? 'Nothing to move: these devices were already delivered to the vendor' : 'Nothing to move', true, 4500);
+  let place = 'stock', group = '', name = '';
+  if (v === 'new'){
+    name = grpClean($('asMoveNew').value);
+    if (!name){ try{ $('asMoveNew').focus(); }catch(e){} return toast('Type the name of the new group', true); }
+  } else if (v === 'soon' || v === 'hold') place = v;
+  else group = v.slice(6);
+  const dest = v === 'new' ? PLACE_T.stock + ' › ' + name : mvDestText(place, group);
+  if (ok.length > 1 && !confirm('Move ' + ok.length + ' devices (' + (picked ? 'the ticked ones' : 'everything the filters show') + ') to "' + dest + '"?')) return;
+  if (v === 'new') group = grpAdd(name);
+  const n = mvApply(ok.map(r => r.dkey), place, group);
+  asSel.clear(); $('asMoveSel').value = ''; $('asMoveNew').value = '';
+  renderAll();
+  toast(n + ' device' + (n === 1 ? '' : 's') + ' moved to ' + dest + (left ? ' · ' + left + ' left out: already delivered to the vendor' : ''), false, 5500);
+};
+$('btnAsMoveUndo').onclick = () => { const d = mvLast ? mvLast.dest : '', n = mvUndo(); renderAll(); if (n) toast(n + ' device' + (n === 1 ? '' : 's') + ' put back where ' + (n === 1 ? 'it was' : 'they were') + ' before the move to ' + d, false, 5000); };
+$('btnAsGroups').onclick = () => { asGroupOpen = !asGroupOpen; renderAssets(); };
+$('btnAsGroupDone').onclick = () => { asGroupOpen = false; renderAssets(); };
+const asGroupAdd = () => {
+  const name = grpClean($('asGroupNew').value); if (!name) return toast('Type the name of the new group', true);
+  if (grpList().some(x => x.name.toLowerCase() === name.toLowerCase())) return toast('There is already a group called ' + name, true);
+  grpAdd(name); $('asGroupNew').value = ''; save(); renderAll(); toast('Group ' + name + ' created. Fill it with Move to');
+};
+$('btnAsGroupAdd').onclick = asGroupAdd;
+$('asGroupNew').addEventListener('keydown', e => { if (e.key === 'Enter') asGroupAdd(); });
+$('asGroupList').addEventListener('change', e => {
+  const id = e.target && e.target.dataset ? e.target.dataset.grename : ''; if (!id) return;
+  const g = grpList().find(x => x.id === id), name = grpClean(e.target.value); if (!g) return;
+  if (!name || grpList().some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase())){ e.target.value = g.name; return toast(name ? 'There is already a group called ' + name : 'A group needs a name', true); }
+  if (name === g.name) return;
+  g.name = name; save(); setTimeout(renderAll, 0); toast('Group renamed to ' + name);
+});
+$('asGroupList').addEventListener('click', e => {
+  const sh = e.target.closest('button[data-gshow]'), del = e.target.closest('button[data-gdel]');
+  if (sh){ asF.kind = 'stock'; asF.group = sh.dataset.gshow; renderAssets(); return asSyncNav(); }
+  if (!del) return;
+  const id = del.dataset.gdel, g = grpList().find(x => x.id === id); if (!g) return;
+  const n = Object.keys(state.groupOf || {}).filter(k => state.groupOf[k] === id).length;
+  if (!confirm('Delete the group "' + g.name + '"?\n\n' + (n ? 'Its ' + n + ' device' + (n === 1 ? '' : 's') + ' stay' + (n === 1 ? 's' : '') + ' in Stockroom Inventory, without a group.' : 'It has no devices.'))) return;
+  state.groups = grpList().filter(x => x.id !== id);
+  for (const k in (state.groupOf || {})) if (state.groupOf[k] === id) delete state.groupOf[k];
+  if (asF.group === id) asF.group = '';
+  save(); renderAll(); toast('Group ' + g.name + ' deleted');
+});
+$('btnAsMdl').onclick = () => { asMdlOpen = !asMdlOpen; asMdlSig = ''; renderAssets(); };
+$('btnAsMdlDone').onclick = () => { asMdlOpen = false; asMdlSig = ''; renderAssets(); };
+$('asMdlList').addEventListener('change', e => {
+  const i = e.target && e.target.dataset ? e.target.dataset.mdl : undefined; if (i === undefined) return;
+  const src = ($('asMdlList')._src || [])[+i]; if (!src) return;
+  const name = String(e.target.value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!state.modelNames) state.modelNames = {};
+  if (name) state.modelNames[mdlKey(src)] = name; else delete state.modelNames[mdlKey(src)];
+  e.target.value = name; e.target.classList.toggle('set', !!name);
+  save(); setTimeout(renderAll, 0);        // after the browser moved the cursor to the next field, so the table is not rebuilt under it
+});
 $('asBox').onchange = () => { asF.box = $('asBox').value; renderAssets(); };
 $('asBrand').onchange = () => { asF.brand = $('asBrand').value; renderAssets(); };
 $('asTag').onchange = () => { asF.tag = $('asTag').value; renderAssets(); };
@@ -2495,7 +2821,8 @@ $('asChips').addEventListener('click', e => {
   const b = e.target.closest('button[data-chip]'); if (!b) return;
   const k = b.dataset.chip, all = k === 'all';
   if (all || k === 'q') $('assetSearch').value = '';
-  if (all || k === 'kind') asF.kind = '';
+  if (all || k === 'kind') asF.kind = asF.group = '';
+  if (k === 'group') asF.group = '';
   if (all || k === 'box') asF.box = '';
   if (all || k === 'brand') asF.brand = '';
   if (all || k === 'model') asF.models.clear();
@@ -3000,7 +3327,7 @@ function runReconciliation(){
     const hit = bySerial.get(nv) || byAsset.get(nv);
     if (hit){
       matchedSN.add(norm(hit.serial) || norm(hit.asset));
-      if (isDisposal(hit) || inDisposalList(a.serial) || inDispBox(a.box)){   // disposal wins over matched / location_mismatch / used_after_count — it is not actionable
+      if (isDisposal(hit) || inDisposalList(a.serial) || a.disp){   // disposal wins over matched / location_mismatch / used_after_count — it is not actionable
         recResult.push({serial:a.serial, asset:hit.asset, status:'disposal', box:a.box, counted_loc:a.location, cmdb_room:hit.room, model:hit.model, last_used:hit.lastUsed, used_after_count:'', substate:hit.substate});
         continue;
       }
@@ -3012,8 +3339,8 @@ function runReconciliation(){
         if (!isNaN(lu) && !isNaN(sc) && lu > sc) usedAfter = hit.lastUsed;
       }
       recResult.push({serial:a.serial, asset:hit.asset, status, box:a.box, counted_loc:a.location, cmdb_room:hit.room, model:hit.model, last_used:hit.lastUsed, used_after_count:usedAfter, substate:hit.substate});
-    } else if (inDisposalList(a.serial) || inDispBox(a.box)){   // counted, absent from export, but known to be pending disposal
-      recResult.push({serial:a.serial, asset:'', status:'disposal', box:a.box, counted_loc:a.location, cmdb_room:'', model:'', last_used:'', used_after_count:'', substate: inDisposalList(a.serial) ? '(disposal list)' : '(disposal box)'});
+    } else if (inDisposalList(a.serial) || a.disp){   // counted, absent from export, but known to be pending disposal
+      recResult.push({serial:a.serial, asset:'', status:'disposal', box:a.box, counted_loc:a.location, cmdb_room:'', model:'', last_used:'', used_after_count:'', substate: inDisposalList(a.serial) ? '(disposal list)' : inDispBox(a.box) ? '(disposal box)' : '(moved to disposal)'});
     } else {
       const exempt = !!(state.registry[a.box] && state.registry[a.box].snExempt);
       recResult.push({serial:a.serial, asset:'', status: exempt ? 'exempt_storage' : 'not_in_cmdb', box:a.box, counted_loc:a.location, cmdb_room:'', model:'', last_used:'', used_after_count:'', substate:''});
@@ -3194,8 +3521,8 @@ function modelOfSerial(nserial){
 function aggregateByModel(counts){
   const out = {};
   for (const boxId in counts){
-    if (state.registry[boxId] && state.registry[boxId].disposal) continue;   // going to disposal, not available stock
     for (const s of counts[boxId].serials){
+      if (placeOf(s, boxId) !== 'stock') continue;   // going to disposal (soon or on hold), not available stock
       const model = modelOfSerial(norm(s.value)) || RS_ORPHAN;
       out[model] = (out[model]||0) + 1;
     }
@@ -3323,7 +3650,7 @@ function importDeliveries(json){
 function rsPhysicalTotal(month){
   const c = countsOf(month);
   let n = 0;
-  for (const id in c){ if (state.registry[id] && state.registry[id].disposal) continue; n += c[id].serials.length; }
+  for (const id in c) for (const s of c[id].serials) if (placeOf(s, id) === 'stock') n++;
   return n;
 }
 function hcMonthTotals(month){
@@ -4650,7 +4977,7 @@ async function shSync(o){
     const adopt = () => {
       localStorage.setItem(KEY, JSON.stringify(f.state));
       const keep = viewedMonth;
-      state = load(); viewedMonth = (keep && state.months[keep]) ? keep : null;
+      state = load(); mvLast = null; viewedMonth = (keep && state.months[keep]) ? keep : null;
       shLocalHash = shHash(JSON.stringify(state));
       shSetBase({id: f.id, hash: shLocalHash, by: f.by, at: f.at}); shFileSig = f.sig; shStatus = 'ok';
       renderAll();
@@ -4927,7 +5254,8 @@ function dspIndex(){
   return {bySerial, byAsset};
 }
 function dspBoxes(month){
-  return Object.keys(countsOf(month)).filter(id => state.registry[id] && state.registry[id].disposal).sort();
+  const c = countsOf(month);
+  return Object.keys(c).filter(id => state.registry[id] && boxHasDisp(id, c[id])).sort();
 }
 function dspRows(month, boxFilter){
   const idx = dspIndex();
@@ -4938,6 +5266,7 @@ function dspRows(month, boxFilter){
   for (const id of dspBoxes(month)){
     if (boxFilter && id !== boxFilter) continue;
     for (const s of countsOf(month)[id].serials){
+      const place = placeOf(s, id); if (place === 'stock') continue;       // moved to Stockroom Inventory: not a disposal device
       const assetOnly = s.type === 'asset';
       const serial = assetOnly ? '' : s.value;
       const assetLabel = s.assetTag || (assetOnly ? s.value : '');
@@ -4959,8 +5288,9 @@ function dspRows(month, boxFilter){
           if (wl && wc && Math.abs(wl - wc) > 86400000) flags.push({lvl:'warn', t:'warranty differs from CMDB'});
         }
       }
-      out.push({box:id, brand, serial, asset: assetLabel || (c && c.asset) || '', assetCmdb: c ? (c.asset||'') : '',
-        part: s.part||'', model: (c && c.model) || modelOfSerial(norm(serial||assetLabel)) || '',
+      const modelRaw = String((c && c.model) || modelOfSerial(norm(serial||assetLabel)) || '').trim();
+      out.push({box:id, brand, serial, asset: assetLabel || (c && c.asset) || '', assetCmdb: c ? (c.asset||'') : '', place,
+        part: s.part||'', model: mdlName(modelRaw, s.part), modelRaw,
         warrantyLabel: wl ? dspFmt(wl) : (s.warranty||''), warrantyCmdb: wc ? dspFmt(wc) : (c ? (c.warranty||'') : ''),
         inWarranty: wBest ? (wBest > today ? 'Yes' : 'No') : '',
         snow: c ? (c.substate || c.state || '') : (inFile ? 'Pending disposal (disposal export)' : ''),
@@ -4970,12 +5300,14 @@ function dspRows(month, boxFilter){
   return out;
 }
 /* what the Disposal page lists: vendor status, lot and scan date on top of month and box (v1.24.0) */
-const dspF = {status:'here', lot:'', date:'', from:'', to:''};
+const dspF = {status:'here', lot:'', date:'', from:'', to:'', place:'', model:''};   // place: '' = both lists; model: '' = all, '?' = no model
 function dspFilter(rows){
   const today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
   return rows.filter(r => {
     if (dspF.status === 'here' && r.delivered) return false;
     if (dspF.status === 'delivered' && (!r.delivered || (dspF.lot && r.lot !== dspF.lot))) return false;
+    if (dspF.place && r.place !== dspF.place) return false;
+    if (dspF.model && (r.model || '?') !== dspF.model) return false;
     if (dspF.date){
       const d = asDay(r.at);
       if (dspF.date === 'today' && d !== today) return false;
@@ -5010,7 +5342,7 @@ function renderDisposal(){
   msel.value = months.includes(keepM) ? keepM : state.current;
   const month = msel.value;
   const bsel = $('dspBoxSel'), keepB = bsel.value, boxes = dspBoxes(month);
-  bsel.innerHTML = '<option value="">All disposal boxes ('+boxes.length+')</option>' + boxes.map(id => '<option value="'+esc(id)+'">'+esc(id)+'</option>').join('');
+  bsel.innerHTML = '<option value="">All boxes with disposal devices ('+boxes.length+')</option>' + boxes.map(id => '<option value="'+esc(id)+'">'+esc(id)+'</option>').join('');
   bsel.value = boxes.includes(keepB) ? keepB : '';
   const meta = dspMetaOf(month);
   [['dspVendor','vendor'],['dspRef','ref'],['dspSite','site']].forEach(([id,k]) => { const el=$(id); if (el && document.activeElement !== el) el.value = meta[k] || ''; });
@@ -5027,23 +5359,39 @@ function renderDisposal(){
   $('dspLotLbl').style.display = $('dspLotSel').style.display = lotOn ? '' : 'none';
   $('dspLotSel').innerHTML = '<option value="">All lots ('+lots.length+')</option>' + lots.map(l => '<option value="'+esc(l === '(no lot name)' ? '' : l)+'"'+(l === '(no lot name)' ? ' disabled' : '')+'>'+esc(l)+'</option>').join('');
   $('dspLotSel').value = dspF.lot;
+  { // category and model
+    $('dspPlaceSel').value = dspF.place;
+    const mc = new Map(); allRows.forEach(r => mc.set(r.model || '?', (mc.get(r.model || '?') || 0) + 1));
+    if (dspF.model && !mc.has(dspF.model)) dspF.model = '';
+    const names = [...mc.keys()].sort((a, b) => (a === '?') - (b === '?') || a.localeCompare(b, undefined, {numeric:true}));
+    $('dspModelSel').innerHTML = '<option value="">All models (' + names.length + ')</option>' + names.map(m => '<option value="' + esc(m) + '">' + esc(m === '?' ? '(no model)' : m) + ' (' + mc.get(m) + ')</option>').join('');
+    $('dspModelSel').value = dspF.model;
+  }
   const rows = dspFilter(allRows);
   const attn = rows.filter(r => r.flags.length).length;
-  const hereN = allRows.filter(r => !r.delivered).length, delN = allRows.length - hereN;
+  const hereN = allRows.filter(r => !r.delivered).length, delN = allRows.length - hereN, holdN = allRows.filter(r => !r.delivered && r.place === 'hold').length, soonN = hereN - holdN;
   const inW = rows.filter(r => r.inWarranty === 'Yes').length;
   const models = new Set(rows.map(r => r.model || '(unknown)')).size;
   const stat = (n,l,cls) => '<div class="stat '+(cls||'')+'"><div class="n">'+n+'</div><div class="l">'+l+'</div></div>';
-  $('dspStats').innerHTML = stat(hereN, 'Still here') + stat(delN, 'Delivered to vendor') + stat(rows.length, 'Devices listed') +
-    stat(new Set(rows.map(r => r.box)).size, 'Disposal boxes') +
+  $('dspStats').innerHTML = stat(soonN, 'To be disposed soon') + stat(holdN, 'On hold') + stat(delN, 'Delivered to vendor') + stat(rows.length, 'Devices listed') +
+    stat(new Set(rows.map(r => r.box)).size, 'Boxes') +
     stat(rows.length ? models : 0, 'Models') + stat(inW, 'Still under warranty', inW ? 'warnstat' : '') +
     stat(attn, 'Need attention', attn ? 'errstat' : (rows.length ? 'okstat' : ''));
 
   const shown = $('dspOnlyFlags').checked ? rows.filter(r => r.flags.length) : rows;
   dspTableRows = shown;
   { // delivery bar: what is here, what left, and the two actions on what the table lists
-    const lh = shown.filter(r => !r.delivered).length, ld = shown.length - lh;
+    const lh = shown.filter(r => !r.delivered && r.place === 'soon').length, lhold = shown.filter(r => !r.delivered && r.place === 'hold').length, ld = shown.filter(r => r.delivered).length;
     const perLot = lots.map(l => { const rs = allRows.filter(r => r.delivered && (r.lot || '(no lot name)') === l); return esc(l) + ': ' + rs.length + ' on ' + esc([...new Set(rs.map(r => r.delivered))].sort().join(', ')); });
-    $('dspDelText').innerHTML = '<b>' + hereN + ' still here</b> · ' + delN + ' delivered to the vendor' + (perLot.length ? ' (' + perLot.join('; ') + ')' : '');
+    $('dspDelText').innerHTML = '<b>' + hereN + ' still here</b> · ' + delN + ' delivered to the vendor' + (perLot.length ? ' (' + perLot.join('; ') + ')' : '') +
+      (lhold ? '<br><span style="color:var(--muted)">The ' + lhold + ' on hold listed ' + (lhold === 1 ? 'is' : 'are') + ' not marked as delivered: move ' + (lhold === 1 ? 'it' : 'them') + ' to To be disposed soon first.</span>' : '');
+    { // move what the table lists between the two lists, or back to Stockroom Inventory
+      const dest = $('dspMoveSel').value, mvN = shown.filter(r => !r.delivered && r.dkey && r.place !== dest).length;
+      $('dspMoveText').innerHTML = '<b>' + soonN + ' to be disposed soon</b> · ' + holdN + ' on hold';
+      $('btnDspMove').textContent = 'Move ' + mvN; $('btnDspMove').disabled = !mvN;
+      $('btnDspMoveUndo').style.display = mvLast ? '' : 'none';
+      if (mvLast) $('btnDspMoveUndo').textContent = 'Undo last move (' + mvLast.prev.length + ')';
+    }
     $('btnDspDeliver').style.display = lh ? '' : 'none'; $('btnDspDeliver').textContent = 'Mark the ' + lh + ' listed as delivered';
     $('btnDspUndeliver').style.display = ld ? '' : 'none'; $('btnDspUndeliver').textContent = 'Put the ' + ld + ' delivered listed back to Here';
     let last = 0, lastN = 0;
@@ -5053,23 +5401,23 @@ function renderDisposal(){
   }
   try{ dspRenderExp(); }catch(e){ /* first paint, before the export options are set up */ }
   if (!boxes.length){
-    $('dspTableWrap').innerHTML = '<div class="empty">No disposal boxes in '+month+'. Tick "Disposal box" on the phone scanner when starting the box, or open a box and set "Disposal box: on".<br><button class="btn small" id="btnDspGoSetup" style="margin-top:10px">Load the scanner files</button></div>';
+    $('dspTableWrap').innerHTML = '<div class="empty">No disposal devices in '+month+'. Tick "Disposal box" on the phone scanner when starting the box, open a box and set "Disposal box: on", or move devices here from the device list with Move to.<br><button class="btn small" id="btnDspGoSetup" style="margin-top:10px">Load the scanner files</button></div>';
     return;
   }
   if (!shown.length){
     $('dspTableWrap').innerHTML = '<div class="empty">'+(rows.length ? 'No rows need attention'
       : !allRows.length ? 'These boxes have no devices yet.'
-      : 'Nothing matches the filters: '+hereN+' still here, '+delN+' delivered to the vendor. Change Status or Scanned at the top.')+'</div>';
+      : 'Nothing matches the filters: '+soonN+' to be disposed soon, '+holdN+' on hold, '+delN+' delivered to the vendor. Change Status, Category, Model or Scanned at the top.')+'</div>';
     return;
   }
-  let h = '<table><thead><tr><th>Box</th><th>Vendor</th><th>Brand</th><th>Serial</th><th>Asset tag</th><th>Part #</th><th>Model</th><th>Warranty (label)</th><th>Warranty (CMDB)</th><th>In warranty</th><th>SNOW status</th><th>Scanned</th><th>Flags</th></tr></thead><tbody>';
+  let h = '<table><thead><tr><th>Box</th><th>Category</th><th>Brand</th><th>Serial</th><th>Asset tag</th><th>Part #</th><th>Model</th><th>Warranty (label)</th><th>Warranty (CMDB)</th><th>In warranty</th><th>SNOW status</th><th>Scanned</th><th>Flags</th></tr></thead><tbody>';
   for (const r of shown){
     h += '<tr class="clickable" data-dspbox="'+esc(r.box)+'">'+
       '<td class="mono">'+esc(r.box)+'</td>'+
-      '<td>'+(r.delivered ? '<span class="pill gray" title="'+esc(r.lot || '')+'">Delivered '+esc(r.delivered)+'</span>'+(r.lot ? ' <span style="color:var(--muted);font-size:12px">'+esc(r.lot)+'</span>' : '') : '<span class="pill info">Here</span>')+'</td>'+
+      '<td>'+(r.delivered ? '<span class="pill gray" title="'+esc(r.lot || '')+'">Delivered '+esc(r.delivered)+'</span>'+(r.lot ? ' <span style="color:var(--muted);font-size:12px">'+esc(r.lot)+'</span>' : '') : r.place === 'hold' ? '<span class="pill warn" title="Still here, kept for a later disposal">On hold</span>' : '<span class="pill info" title="Still here, leaving with the next disposal">Soon</span>')+'</td>'+
       '<td>'+(DSP_BRAND[r.brand]||esc(r.brand))+'</td>'+
       '<td class="mono"><b>'+esc(r.serial||'—')+'</b></td><td class="mono">'+esc(r.asset||'—')+'</td>'+
-      '<td class="mono">'+esc(r.part||'—')+'</td><td>'+esc(r.model||'—')+'</td>'+
+      '<td class="mono">'+esc(r.part||'—')+'</td><td'+(r.modelRaw && r.modelRaw !== r.model ? ' title="'+esc(r.modelRaw)+'"' : '')+'>'+esc(r.model||'—')+'</td>'+
       '<td class="mono">'+esc(r.warrantyLabel||'—')+'</td><td class="mono">'+esc(r.warrantyCmdb||'—')+'</td>'+
       '<td>'+(r.inWarranty==='Yes' ? '<span class="pill warn">Yes</span>' : (r.inWarranty==='No' ? '<span class="pill gray">No</span>' : '—'))+'</td>'+
       '<td>'+esc(r.snow||'—')+'</td>'+
@@ -5083,11 +5431,24 @@ function renderDisposal(){
 /* ---- delivered to the vendor (v1.24.0): filters and actions ---- */
 $('dspStatusSel').onchange = () => { dspF.status = $('dspStatusSel').value; if (dspF.status !== 'delivered') dspF.lot = ''; renderDisposal(); };
 $('dspLotSel').onchange = () => { dspF.lot = $('dspLotSel').value; renderDisposal(); };
+$('dspPlaceSel').onchange = () => { dspF.place = $('dspPlaceSel').value; renderDisposal(); navSync(); };
+$('dspModelSel').onchange = () => { dspF.model = $('dspModelSel').value; renderDisposal(); };
+$('dspMoveSel').onchange = () => renderDisposal();
+$('btnDspMove').onclick = () => {
+  const dest = $('dspMoveSel').value, rows = dspTableRows.filter(r => !r.delivered && r.dkey && r.place !== dest); if (!rows.length) return;
+  const t = mvDestText(dest, '');
+  if (!confirm('Move the ' + rows.length + ' device' + (rows.length === 1 ? '' : 's') + ' listed to "' + t + '"?' + (dest === 'stock' ? '\n\nThey leave the Disposal page and count as stock again.' : ''))) return;
+  const n = mvApply(rows.map(r => r.dkey), dest, '');
+  renderAll();
+  if (typeof snObjs !== 'undefined' && snObjs) runReconciliation();
+  toast(n + ' device' + (n === 1 ? '' : 's') + ' moved to ' + t, false, 5000);
+};
+$('btnDspMoveUndo').onclick = () => { const d = mvLast ? mvLast.dest : '', n = mvUndo(); renderAll(); if (n) toast(n + ' device' + (n === 1 ? '' : 's') + ' put back where ' + (n === 1 ? 'it was' : 'they were') + ' before the move to ' + d, false, 5000); };
 $('dspDateSel').onchange = () => { dspF.date = $('dspDateSel').value; if (dspF.date !== 'custom'){ dspF.from = dspF.to = ''; $('dspFrom').value = $('dspTo').value = ''; } renderDisposal(); };
 $('dspFrom').onchange = () => { dspF.from = $('dspFrom').value; renderDisposal(); };
 $('dspTo').onchange = () => { dspF.to = $('dspTo').value; renderDisposal(); };
 $('btnDspDeliver').onclick = () => {
-  const here = dspTableRows.filter(r => !r.delivered); if (!here.length) return;
+  const here = dspTableRows.filter(r => !r.delivered && r.place === 'soon'); if (!here.length) return;
   const month = dspSel().month, meta = dspMetaOf(month);
   const names = new Set(Object.values(state.delivered || {}).map(d => d.lot).filter(Boolean));
   let n = names.size + 1; while (names.has('Lot ' + n)) n++;
@@ -5099,7 +5460,7 @@ $('btnDspDeliver').onclick = () => {
 };
 $('btnDspDelCancel').onclick = () => { $('dspDelForm').style.display = 'none'; };
 $('btnDspDelOk').onclick = () => {
-  const here = dspTableRows.filter(r => !r.delivered); if (!here.length) return;
+  const here = dspTableRows.filter(r => !r.delivered && r.place === 'soon'); if (!here.length) return;
   const at = $('dspDelDate').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) return toast('Choose the delivery date', true);
   const lot = $('dspDelLot').value.trim();
   const n = dspMark(here, {at, lot, vendor: $('dspDelVendor').value.trim(), ref: $('dspDelRef').value.trim()});
@@ -5252,21 +5613,25 @@ async function dspDeliver(blob, name, month, canSave){
             : 'Saved in '+where+': '+name, !!err, 5500);
 }
 
-const DSP_COLS = ['Box','Brand','Serial number','Asset tag','Part number','Model','Warranty (label)','Warranty (CMDB)','Under warranty','ServiceNow status','Asset tag (CMDB)','Flags','Scanned at','Scanned by','Vendor status','Delivered on','Lot'];
+const DSP_COLS = ['Box','Brand','Serial number','Asset tag','Part number','Model','Warranty (label)','Warranty (CMDB)','Under warranty','ServiceNow status','Asset tag (CMDB)','Flags','Scanned at','Scanned by','Vendor status','Delivered on','Lot','Category','Model (ServiceNow)'];
 const dspRowVals = r => [r.box, DSP_BRAND[r.brand]||r.brand, r.serial, r.asset, r.part, r.model, r.warrantyLabel, r.warrantyCmdb, r.inWarranty,
-  r.snow, r.assetCmdb, r.flags.map(f => f.t).join('; '), r.at ? new Date(r.at).toLocaleString() : '', r.by, r.delivered ? 'Delivered' : 'Here', r.delivered || '', r.lot || ''];
+  r.snow, r.assetCmdb, r.flags.map(f => f.t).join('; '), r.at ? new Date(r.at).toLocaleString() : '', r.by, r.delivered ? 'Delivered' : 'Here', r.delivered || '', r.lot || '', PLACE_T[r.place] || '', r.modelRaw || ''];
 function dspSel(){ return {month: $('dspMonthSel').value || state.current, box: $('dspBoxSel').value}; }
-function dspFileBase(){ const {month, box} = dspSel(); return 'disposal-report-'+month+(box ? '-'+box.replace(/[\\/:*?"<>|]+/g,'-') : '')+(dspF.status === 'delivered' ? '-delivered'+(dspF.lot ? '-'+dspCleanSuffix(dspF.lot) : '') : dspF.status === 'all' ? '-all' : '')+(dspExp.suffix ? '-'+dspExp.suffix : ''); }
+function dspFileBase(){ const {month, box} = dspSel(); return 'disposal-report-'+month+(box ? '-'+box.replace(/[\\/:*?"<>|]+/g,'-') : '')+(dspF.status === 'delivered' ? '-delivered'+(dspF.lot ? '-'+dspCleanSuffix(dspF.lot) : '') : dspF.status === 'all' ? '-all' : '')+(dspF.place === 'soon' ? '-soon' : dspF.place === 'hold' ? '-on-hold' : '')+(dspExp.suffix ? '-'+dspExp.suffix : ''); }
 /* what the report files contain (v1.22.0): columns, summary block, file name ending. Kept in this browser. */
 const DSP_EXP_KEY = KEY + '-dspexport';
-const DSP_WIDTHS = [14,9,15,13,16,22,15,15,10,22,14,40,20,16,14,13,14];
+const DSP_WIDTHS = [14,9,15,13,16,22,15,15,10,22,14,40,20,16,14,13,14,22,34];
 const HOV_COLS = [{k:'n', t:'#', l:'# (row number)'}, {k:'box', t:'Box'}, {k:'serial', t:'Serial number', mono:true}, {k:'asset', t:'Asset tag', mono:true}, {k:'part', t:'Part number', mono:true},
   {k:'model', t:'Model'}, {k:'warranty', t:'Warranty'}, {k:'check', t:'Check', l:'Check: empty box for the vendor to tick'}, {k:'notes', t:'Notes', l:'Notes: blank column to write in'}];
 const dspExp = {cols: DSP_COLS.slice(), top: true, suffix: '', hov: ['n','box','serial','asset','part','model','warranty','check'], hovSummary: true};
 try{
   const v = JSON.parse(localStorage.getItem(DSP_EXP_KEY) || 'null');
-  if (v){ if (Array.isArray(v.cols)){ const old14 = DSP_COLS.slice(0, 14).every(c => v.cols.includes(c));     // a choice saved as "all" before v1.24.0 stays "all"
-      dspExp.cols = old14 ? DSP_COLS.slice() : DSP_COLS.filter(c => v.cols.includes(c)); } if (v.top === false) dspExp.top = false; if (typeof v.suffix === 'string') dspExp.suffix = dspCleanSuffix(v.suffix);
+  if (v){ if (Array.isArray(v.cols)){
+      // n = how many columns existed when the choice was saved (kept since v1.26.0; before that 14, then 17, and "all" could not be told
+      // from "all but the newer ones"). A choice that had every column of its time stays "all"; any other is kept exactly.
+      const n = (+v.n >= 1) ? Math.min(+v.n, DSP_COLS.length) : 14;
+      const wasAll = DSP_COLS.slice(0, n).every(c => v.cols.includes(c));
+      dspExp.cols = wasAll && n < DSP_COLS.length ? DSP_COLS.slice() : DSP_COLS.filter(c => v.cols.includes(c)); } if (v.top === false) dspExp.top = false; if (typeof v.suffix === 'string') dspExp.suffix = dspCleanSuffix(v.suffix);
     if (Array.isArray(v.hov)) dspExp.hov = HOV_COLS.map(c => c.k).filter(k => v.hov.includes(k)); if (v.hovSummary === false) dspExp.hovSummary = false; }
 }catch(e){}
 function dspCleanSuffix(v){ return String(v || '').trim().replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); }
@@ -5289,7 +5654,7 @@ function dspRenderExp(){
   $('dspExpTop').checked = dspExp.top;
   if (document.activeElement !== $('dspExpSuffix')) $('dspExpSuffix').value = dspExp.suffix;
 }
-function dspSaveExp(){ try{ localStorage.setItem(DSP_EXP_KEY, JSON.stringify(dspExp)); }catch(e){} dspRenderExp(); }
+function dspSaveExp(){ try{ localStorage.setItem(DSP_EXP_KEY, JSON.stringify(Object.assign({n: DSP_COLS.length}, dspExp))); }catch(e){} dspRenderExp(); }
 $('btnDspCols').onclick = () => { dspExpOpen = !dspExpOpen; dspRenderExp(); };
 $('dspColList').addEventListener('change', e => {
   const i = e.target && e.target.dataset ? e.target.dataset.dcol : undefined; if (i === undefined) return;
@@ -5312,7 +5677,7 @@ dspRenderExp();   // "report": never the same name as a scanner CSV
 
 $('btnDspCsv').onclick = async () => {
   const {month, box} = dspSel(); const rows = dspListed(month, box);
-  if (!rows.length) return toast('No disposal devices to export: nothing matches Status and Scanned at the top', true, 5000);
+  if (!rows.length) return toast('No disposal devices to export: nothing matches Status, Category, Model and Scanned at the top', true, 5000);
   if (!dspExp.cols.length) return toast('Choose at least one column for the file', true);
   const name = dspFileBase()+'.csv';
   const canSave = await dfTryWrite();           // asked first, while the click still counts as a user gesture
@@ -5322,7 +5687,7 @@ $('btnDspCsv').onclick = async () => {
 $('btnDspExcel').onclick = async () => {
   if (typeof ExcelJS === 'undefined') return toast('Excel library not loaded: check your connection', true);
   const {month, box} = dspSel(); const rows = dspListed(month, box);
-  if (!rows.length) return toast('No disposal devices to export: nothing matches Status and Scanned at the top', true, 5000);
+  if (!rows.length) return toast('No disposal devices to export: nothing matches Status, Category, Model and Scanned at the top', true, 5000);
   if (!dspExp.cols.length) return toast('Choose at least one column for the file', true);
   const name = dspFileBase()+'.xlsx';
   const canSave = await dfTryWrite();           // asked first, while the click still counts as a user gesture
@@ -5332,7 +5697,7 @@ $('btnDspExcel').onclick = async () => {
     const cols = dspPick(DSP_COLS), top = dspExp.top;
     if (top){
     if (cols.length > 1) ws.mergeCells(1, 1, 1, cols.length);
-    const t = ws.getCell('A1'); t.value = 'IT asset disposal report: '+month+(box ? ' / '+box : '')+(dspF.status === 'delivered' ? ' · delivered to the vendor'+(dspF.lot ? ' ('+dspF.lot+')' : '') : dspF.status === 'here' ? ' · still here' : '');
+    const t = ws.getCell('A1'); t.value = 'IT asset disposal report: '+month+(box ? ' / '+box : '')+(dspF.status === 'delivered' ? ' · delivered to the vendor'+(dspF.lot ? ' ('+dspF.lot+')' : '') : dspF.status === 'here' ? ' · still here' : '')+(dspF.place ? ' · '+PLACE_T[dspF.place].toLowerCase() : '');
     t.font = {bold:true, size:14, color:{argb:'FF003087'}};
     const inW = rows.filter(r => r.inWarranty === 'Yes').length, attn = rows.filter(r => r.flags.length).length;
     const boxes = [...new Set(rows.map(r => r.box))];
@@ -5425,7 +5790,7 @@ $('fileRestore').onchange = () => {
       const data = JSON.parse(String(r.result));
       if (!data.registry && !data.boxes) throw 0;
       localStorage.setItem(KEY, JSON.stringify(data));
-      state = load(); viewedMonth = null;
+      state = load(); mvLast = null; viewedMonth = null;
       save();                                        // a restored backup is a change like any other: it goes to the shared data
       renderAll(); toast('Backup restored');
     }catch(e){ toast('Not a valid backup file', true); }
@@ -5442,7 +5807,7 @@ $('btnWipe').onclick = () => {
   try{ localStorage.removeItem(DF_WRITE_KEY); }catch(e){}
   try{ localStorage.removeItem(DF_HOME_KEY); }catch(e){}
   ccDirHandle = null; dfPending = null; dfPlace = 'na'; dfMode = ''; dfPerm = 'none'; dfNote = ''; dfMapOpen = false; dfRender();
-  state = load(); viewedMonth = null;
+  state = load(); mvLast = null; viewedMonth = null;
   shForget();                                        // this computer only: the shared file in the folder is left alone
   renderAll(); toast('All data erased — clean slate');
 };
