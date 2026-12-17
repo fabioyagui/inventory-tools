@@ -2,13 +2,22 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.26.1
+  APP VERSION: 1.26.2
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.26.2 (2026-12-17) - Device list: search by how a serial or asset tag begins. Next to the
+                        search box, Match has "Contains" (as before: serial, asset tag, box,
+                        location, model) and "Starts with". In Starts with, type one or several
+                        beginnings separated by spaces or commas (24H 5CG44): a device is listed
+                        when its serial OR its asset tag starts with any of them. Letter case,
+                        spaces and dashes do not matter. The chip names the beginnings and how
+                        many devices each one found, so a typing mistake shows at once. Copy,
+                        export, batches and Move to act on the result like on any filter. The
+                        choice of Match is kept in this browser.
   v1.26.1 (2026-12-17) - Disposal page: a filter can no longer hide devices without saying so.
                         When Model, Box, Scanned or "Only rows that need attention" leave out
                         part of the list, a line above the table says "Showing 2 of 718", names
@@ -721,7 +730,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.1</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.2</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -878,6 +887,7 @@
     <div class="card">
       <div class="asfilters">
         <input type="text" id="assetSearch" aria-label="Search devices" placeholder="Scan or type: serial, asset tag, box, location, model">
+        <label class="asf">Match<select id="asMatch" title="Contains: anywhere in the serial, asset tag, box, location or model. Starts with: the beginning of the serial or of the asset tag; several beginnings can be typed, separated by spaces"><option value="">Contains</option><option value="starts">Starts with</option></select></label>
         <label class="asf">Category<select id="asKind"><option value="">All devices</option><option value="stock">Stockroom Inventory</option><option value="disposal">Disposal: all still here</option><option value="soon">Disposal: to be disposed soon</option><option value="hold">Disposal: on hold</option><option value="delivered">Delivered to vendor</option></select></label>
         <label class="asf" id="asGroupWrap" style="display:none">Group<select id="asGroup"></select></label>
         <label class="asf">Box<select id="asBox"></select></label>
@@ -1413,7 +1423,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.26.1';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.26.2';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -2391,6 +2401,12 @@ function asLoadCols(){
 let asCols = asLoadCols();
 const asF = {kind:'', group:'', box:'', date:'', from:'', to:'', brand:'', tag:'', decom:'', models:new Set()};   // models: empty = every model; group: '' = all, '-' = no group, else a group id
 let asGroupOpen = false, asMdlOpen = false, asMdlSig = '';
+/* Search by beginnings (v1.26.2): Match = "starts" turns the search text into a list of prefixes; a device matches when its
+   serial or its asset tag starts with one of them. */
+const AS_MATCH_KEY = KEY + '-asmatch';
+let asMatch = ''; try{ asMatch = localStorage.getItem(AS_MATCH_KEY) === 'starts' ? 'starts' : ''; }catch(e){}
+const asPrefixes = () => asMatch === 'starts' ? [...new Set($('assetSearch').value.toUpperCase().split(/[\s,;]+/).map(norm).filter(Boolean))] : [];
+const asStarts = (r, p) => norm(r.serial).startsWith(p) || norm(r.asset).startsWith(p);
 let asModelNames = [], asModelOpen = false;
 const asModelLabel = m => m || '(no model: not in ServiceNow, no part number on the label)';
 /* Decommissioned marks: state.decom[key] = {at, batch}. The key is the serial (asset tag when a device has none), so the mark
@@ -2440,7 +2456,9 @@ function asFiltered(all){
   let q = $('assetSearch').value.trim().toUpperCase();
   q = q.split('|LOC:')[0].replace(/^LOC:/,'');
   const nq = norm(q), today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
+  const pre = asPrefixes(); if (asMatch === 'starts') q = '';
   return all.filter(r => {
+    if (pre.length && !pre.some(p => asStarts(r, p))) return false;
     if (q && !((nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq))) || r.box.toUpperCase().includes(q) || r.location.toUpperCase().includes(q) || r.model.toUpperCase().includes(q) || r.modelRaw.toUpperCase().includes(q) || r.group.toUpperCase().includes(q))) return false;
     if (asF.kind === 'stock' && r.disposal) return false;
     if (asF.kind === 'disposal' && !(r.disposal && !r.delivered)) return false;
@@ -2583,7 +2601,11 @@ function renderAssets(){
   asShown = asSorted(asFiltered(all));
   // active filters, each removable
   const q = $('assetSearch').value.trim(), chips = [];
-  if (q) chips.push(['q', 'Search: ' + q]);
+  { const pre = asPrefixes();
+    if (asMatch === 'starts'){ if (pre.length) chips.push(['q', 'Starts with: ' + pre.map(p => p + ' (' + all.filter(r => asStarts(r, p)).length + ')').join(', ')]); }
+    else if (q) chips.push(['q', 'Search: ' + q]);
+    $('asMatch').value = asMatch;
+    $('assetSearch').placeholder = asMatch === 'starts' ? 'Beginning of the serial or asset tag. Several, separated by spaces: 24H 5CG44' : 'Scan or type: serial, asset tag, box, location, model'; }
   if (asF.kind) chips.push(['kind', 'Category: ' + ({disposal:'Disposal, all still here', soon:'To be disposed soon', hold:'On hold', delivered:'Delivered to vendor'}[asF.kind] || 'Stockroom Inventory')]);
   if (asF.group) chips.push(['group', 'Group: ' + (asF.group === '-' ? 'no group' : grpName(asF.group))]);
   if (asF.box) chips.push(['box', 'Box: ' + asF.box]);
@@ -2760,6 +2782,7 @@ const asSelKeys = () => asShown.filter(r => asSel.has(r.id)).map(r => r.dkey);
 $('btnAsSelMark').onclick = () => { const n = asMark(asSelKeys(), true); asSel.clear(); renderAssets(); toast(n + ' marked as Decommissioned'); };
 $('btnAsSelUnmark').onclick = () => { const n = asSelKeys().filter(k => k && state.decom && state.decom[k]).length; asMark(asSelKeys(), false); asSel.clear(); renderAssets(); toast(n ? n + ' back in the list to do' : 'None of the ticked devices was marked', !n); };
 $('assetSearch').addEventListener('input', renderAssets);
+$('asMatch').onchange = () => { asMatch = $('asMatch').value === 'starts' ? 'starts' : ''; try{ localStorage.setItem(AS_MATCH_KEY, asMatch); }catch(e){} renderAssets(); try{ $('assetSearch').focus(); }catch(e){} };
 $('assetSearch').addEventListener('keydown', e => { if (e.key === 'Enter'){ renderAssets(); $('assetSearch').select(); } });
 // the menu has two doors to this page: Find a device (everything) and In stock. Keep the highlight on the one that matches the Stock filter.
 function asSyncNav(){ navSync(); }
