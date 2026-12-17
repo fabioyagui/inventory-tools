@@ -2,13 +2,21 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.26.2
+  APP VERSION: 1.26.3
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.26.3 (2026-12-17) - Disposal page: the same search as the device list, next to the other
+                        filters. Match "Contains" looks in the serial, asset tag, part number,
+                        box and model; "Starts with" takes one or several beginnings of the
+                        serial or asset tag (24H 5CG44). The table, the totals of what is
+                        listed, the report, the handover sheet, "Move the listed to" and "Mark
+                        as delivered" all follow it. The line above the table names the search
+                        and, for beginnings, how many devices each one found. Show all and the
+                        menu items clear it. The choice of Match is shared with the device list.
   v1.26.2 (2026-12-17) - Device list: search by how a serial or asset tag begins. Next to the
                         search box, Match has "Contains" (as before: serial, asset tag, box,
                         location, model) and "Starts with". In Starts with, type one or several
@@ -694,6 +702,7 @@
   .asmdl td.src{font-family:Consolas,Menlo,monospace;font-size:12.5px;word-break:break-word}
   .asmdl input{font:inherit;font-size:13px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);width:100%;min-width:180px;max-width:320px}
   .asmdl input.set{border-color:var(--orange)}
+  .dspfp{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
   .dspnarrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px;padding:9px 14px;border:1px solid #E8B36B;border-radius:12px;background:#FFF6E8;color:#4A3000;font-size:14px}
   /* charts shrink with a narrower window instead of pushing the page wider */
   .chartrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -730,7 +739,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.2</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.3</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -1057,14 +1066,16 @@
           <button data-dv="setup" role="tab" aria-selected="false">Load and check<span class="dvbadge" id="dspSetupBadge" style="display:none"></span></button>
         </div>
         <div class="row">
-          <label class="f">Month</label><select id="dspMonthSel"></select>
-          <label class="f">Box</label><select id="dspBoxSel"></select>
-          <label class="f" for="dspStatusSel">Status</label><select id="dspStatusSel"><option value="here">Still here</option><option value="delivered">Delivered to vendor</option><option value="all">All</option></select>
+          <span class="dspfp"><label class="f">Month</label><select id="dspMonthSel"></select></span>
+          <span class="dspfp"><label class="f">Box</label><select id="dspBoxSel"></select></span>
+          <span class="dspfp"><label class="f" for="dspStatusSel">Status</label><select id="dspStatusSel"><option value="here">Still here</option><option value="delivered">Delivered to vendor</option><option value="all">All</option></select></span>
           <label class="f" id="dspLotLbl" for="dspLotSel" style="display:none">Lot</label><select id="dspLotSel" style="display:none"></select>
-          <label class="f" for="dspPlaceSel">Category</label><select id="dspPlaceSel"><option value="">Soon + on hold</option><option value="soon">To be disposed soon</option><option value="hold">On hold</option></select>
-          <label class="f" for="dspModelSel">Model</label><select id="dspModelSel" style="max-width:220px"></select>
-          <label class="f" for="dspDateSel">Scanned</label><select id="dspDateSel"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select>
+          <span class="dspfp"><label class="f" for="dspPlaceSel">Category</label><select id="dspPlaceSel"><option value="">Soon + on hold</option><option value="soon">To be disposed soon</option><option value="hold">On hold</option></select></span>
+          <span class="dspfp"><label class="f" for="dspModelSel">Model</label><select id="dspModelSel" style="max-width:220px"></select></span>
+          <span class="dspfp"><label class="f" for="dspDateSel">Scanned</label><select id="dspDateSel"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select></span>
           <span class="row" id="dspDateRange" style="display:none"><input type="date" id="dspFrom" aria-label="Scanned from"><span>to</span><input type="date" id="dspTo" aria-label="Scanned to"></span>
+          <span class="dspfp"><label class="f" for="dspSearch">Search</label><input type="text" id="dspSearch" style="width:250px" autocomplete="off" placeholder="Serial, asset tag, part number, box, model">
+          <select id="dspMatch" aria-label="How the search matches" title="Contains: anywhere in the serial, asset tag, part number, box or model. Starts with: the beginning of the serial or of the asset tag; several beginnings can be typed, separated by spaces"><option value="">Contains</option><option value="starts">Starts with</option></select></span>
         </div>
       </div>
     </div>
@@ -1423,7 +1434,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.26.2';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.26.3';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -2405,7 +2416,8 @@ let asGroupOpen = false, asMdlOpen = false, asMdlSig = '';
    serial or its asset tag starts with one of them. */
 const AS_MATCH_KEY = KEY + '-asmatch';
 let asMatch = ''; try{ asMatch = localStorage.getItem(AS_MATCH_KEY) === 'starts' ? 'starts' : ''; }catch(e){}
-const asPrefixes = () => asMatch === 'starts' ? [...new Set($('assetSearch').value.toUpperCase().split(/[\s,;]+/).map(norm).filter(Boolean))] : [];
+const prefixesOf = v => [...new Set(String(v || '').toUpperCase().split(/[\s,;]+/).map(norm).filter(Boolean))];
+const asPrefixes = () => asMatch === 'starts' ? prefixesOf($('assetSearch').value) : [];
 const asStarts = (r, p) => norm(r.serial).startsWith(p) || norm(r.asset).startsWith(p);
 let asModelNames = [], asModelOpen = false;
 const asModelLabel = m => m || '(no model: not in ServiceNow, no part number on the label)';
@@ -5339,9 +5351,17 @@ function dspRows(month, boxFilter){
 }
 /* what the Disposal page lists: vendor status, lot and scan date on top of month and box (v1.24.0) */
 const dspF = {status:'here', lot:'', date:'', from:'', to:'', place:'', model:''};   // place: '' = both lists; model: '' = all, '?' = no model
+// v1.26.3: the search box of the Disposal page. Starts with = beginnings of the serial or asset tag; Contains = anywhere in serial, asset tag, part number, box, model
+function dspSearchTest(){
+  const sv = $('dspSearch').value.trim().toUpperCase(); if (!sv) return null;
+  if (asMatch === 'starts'){ const pre = prefixesOf(sv); return pre.length ? (r => pre.some(p => asStarts(r, p))) : null; }
+  const nq = norm(sv);
+  return r => !!(nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq) || norm(r.part).includes(nq))) || r.box.toUpperCase().includes(sv) || r.model.toUpperCase().includes(sv);
+}
 function dspFilter(rows){
-  const today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000);
+  const today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000), hit = dspSearchTest();
   return rows.filter(r => {
+    if (hit && !hit(r)) return false;
     if (dspF.status === 'here' && r.delivered) return false;
     if (dspF.status === 'delivered' && (!r.delivered || (dspF.lot && r.lot !== dspF.lot))) return false;
     if (dspF.place && r.place !== dspF.place) return false;
@@ -5398,6 +5418,8 @@ function renderDisposal(){
   $('dspLotSel').innerHTML = '<option value="">All lots ('+lots.length+')</option>' + lots.map(l => '<option value="'+esc(l === '(no lot name)' ? '' : l)+'"'+(l === '(no lot name)' ? ' disabled' : '')+'>'+esc(l)+'</option>').join('');
   $('dspLotSel').value = dspF.lot;
   { // category and model
+    $('dspMatch').value = asMatch;
+    $('dspSearch').placeholder = asMatch === 'starts' ? 'Beginnings, separated by spaces: 24H 5CG44' : 'Serial, asset tag, part number, box, model';
     $('dspPlaceSel').value = dspF.place;
     const mc = new Map(); allRows.forEach(r => mc.set(r.model || '?', (mc.get(r.model || '?') || 0) + 1));
     if (dspF.model && !mc.has(dspF.model)) dspF.model = '';
@@ -5425,6 +5447,7 @@ function renderDisposal(){
     if (dspF.model) on.push('Model: ' + (dspF.model === '?' ? '(no model)' : dspF.model));
     if (bsel.value) on.push('Box: ' + bsel.value);
     if (dspF.date) on.push('Scanned: ' + (dspF.date === 'today' ? 'today' : dspF.date === '7d' ? 'last 7 days' : (dspF.from || 'start') + ' to ' + (dspF.to || 'today')));
+    if (dspSearchTest()) on.push(asMatch === 'starts' ? 'Starts with: ' + prefixesOf($('dspSearch').value).map(p => p + ' (' + base.filter(r => asStarts(r, p)).length + ')').join(', ') : 'Search: ' + $('dspSearch').value.trim());
     if ($('dspOnlyFlags').checked) on.push('only rows that need attention');
     const hide = on.length > 0 && shown.length < base.length;
     $('dspNarrow').style.display = hide ? '' : 'none';
@@ -5461,7 +5484,7 @@ function renderDisposal(){
   if (!shown.length){
     $('dspTableWrap').innerHTML = '<div class="empty">'+(rows.length ? 'No rows need attention'
       : !allRows.length ? 'These boxes have no devices yet.'
-      : 'Nothing matches the filters: '+soonN+' to be disposed soon, '+holdN+' on hold, '+delN+' delivered to the vendor. Change Status, Category, Model or Scanned at the top.')+'</div>';
+      : 'Nothing matches the filters: '+soonN+' to be disposed soon, '+holdN+' on hold, '+delN+' delivered to the vendor. Change Status, Category, Model, Scanned or Search at the top.')+'</div>';
     return;
   }
   let h = '<table><thead><tr><th>Box</th><th>Category</th><th>Brand</th><th>Serial</th><th>Asset tag</th><th>Part #</th><th>Model</th><th>Warranty (label)</th><th>Warranty (CMDB)</th><th>In warranty</th><th>SNOW status</th><th>Scanned</th><th>Flags</th></tr></thead><tbody>';
@@ -5489,10 +5512,13 @@ $('dspPlaceSel').onchange = () => { dspF.place = $('dspPlaceSel').value; renderD
 // back to the whole list of the chosen Status and Category; from the menu (fromMenu) Status goes back to Still here as well
 function dspClearNarrow(fromMenu){
   dspF.model = ''; dspF.date = dspF.from = dspF.to = '';
-  $('dspFrom').value = $('dspTo').value = ''; $('dspBoxSel').value = ''; $('dspOnlyFlags').checked = false;
+  $('dspFrom').value = $('dspTo').value = ''; $('dspBoxSel').value = ''; $('dspOnlyFlags').checked = false; $('dspSearch').value = '';
   if (fromMenu){ dspF.status = 'here'; dspF.lot = ''; }
 }
 $('btnDspShowAll').onclick = () => { dspClearNarrow(false); renderDisposal(); };
+$('dspSearch').addEventListener('input', () => renderDisposal());
+$('dspSearch').addEventListener('keydown', e => { if (e.key === 'Enter') $('dspSearch').select(); });
+$('dspMatch').onchange = () => { asMatch = $('dspMatch').value === 'starts' ? 'starts' : ''; try{ localStorage.setItem(AS_MATCH_KEY, asMatch); }catch(e){} renderDisposal(); renderAssets(); try{ $('dspSearch').focus(); }catch(e){} };
 $('dspModelSel').onchange = () => { dspF.model = $('dspModelSel').value; renderDisposal(); };
 $('dspMoveSel').onchange = () => renderDisposal();
 $('btnDspMove').onclick = () => {
