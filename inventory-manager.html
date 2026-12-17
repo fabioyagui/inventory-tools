@@ -2,13 +2,35 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.26.4
+  APP VERSION: 1.27.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.27.0 (2026-12-17) - "Copy in batches" on the Disposal page too. The same bar as on the device
+                        list now sits above the Disposal table: choose how many devices per
+                        batch (100) and what to copy (serials, asset tags, rows for Excel), click
+                        "Copy next 100", paste in ServiceNow, then "Mark as Decommissioned". It
+                        takes the devices the table lists, in that order, so Category, Model,
+                        Box, Scanned and Search decide what goes in. Batch size, what is copied
+                        and the Decommissioned marks are shared by the two pages: a device
+                        marked on one is done on the other. Rows of the copied batch are
+                        highlighted and marked devices show "Decommissioned" next to the serial.
+                        "Rows for Excel" on the Disposal page uses the columns chosen for the
+                        report. Both bars now say what they are for.
+                        DECOM FILTER on the Disposal page (Any / To do / Decommissioned), to
+                        check what is still to do. The mark is this tool's note: it does not
+                        read ServiceNow.
+                        The two "Undo last mark" buttons now say what they undo ("Undo last
+                        delivered mark", "Undo last Decommissioned mark"), and the delivery bar
+                        says when delivered devices are not counted in the month shown.
+                        TILES AS BUTTONS on the Disposal page: To be disposed soon, On hold,
+                        Delivered to vendor, Decommissioned (new, with how many are still to
+                        do), Still under warranty and Need attention set the filter they name;
+                        a second click takes it off; the tile in use is outlined. Devices
+                        listed clears Model, Box, Scanned, Decom, warranty and Search.
   v1.26.4 (2026-12-17) - Search, the other way round. Match (device list and Disposal page) gains
                         "Does not contain" and "Does not start with": they list every device
                         that the same text would NOT find with Contains or Starts with, so the
@@ -666,6 +688,11 @@
   .asbatch input[type=number]{width:86px;padding:7px 8px;font-size:13px}
   .asbatch select{padding:7px 8px;font-size:13px}
   .astable tr.aspend td{background:#FFF6E0}
+  #dspTableWrap tr.aspend td{background:#FFF6E0}
+  .stat.statbtn{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;-webkit-appearance:none;appearance:none}
+  .stat.statbtn:hover{border-color:#AEB8C4;background:#FAFBFC}
+  .stat.statbtn.on{border-color:var(--orange);background:#FFF4EC;box-shadow:0 0 0 2px rgba(242,101,34,.28)}
+  .stat.statbtn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
   /* v1.23.0: shared data line, Refresh, Disposal views */
   .dfshare{margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
   .dfshare.warn{color:#6B4500}
@@ -748,7 +775,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.4</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.27.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -942,7 +969,7 @@
     </div>
     <div class="asbatch" id="asBatch">
       <div class="row" id="asBatchIdle">
-        <b>Copy in batches</b>
+        <b title="For the ServiceNow decommission: copy a batch, paste it there, then mark it here">Copy in batches <span style="font-weight:400;color:var(--muted)">(for decommission)</span></b>
         <label>Devices per batch <input type="number" id="asBatchSize" min="1" max="5000" step="1" value="100"></label>
         <label>Copy <select id="asBatchKind"><option value="serial">Serials</option><option value="asset">Asset tags</option><option value="rows">Rows for Excel</option></select></label>
         <button class="btn small" id="btnAsBatchCopy">Copy next 100</button>
@@ -1083,6 +1110,7 @@
           <span class="dspfp"><label class="f" for="dspModelSel">Model</label><select id="dspModelSel" style="max-width:220px"></select></span>
           <span class="dspfp"><label class="f" for="dspDateSel">Scanned</label><select id="dspDateSel"><option value="">Any date</option><option value="today">Today</option><option value="7d">Last 7 days</option><option value="custom">Between two dates</option></select></span>
           <span class="row" id="dspDateRange" style="display:none"><input type="date" id="dspFrom" aria-label="Scanned from"><span>to</span><input type="date" id="dspTo" aria-label="Scanned to"></span>
+          <span class="dspfp"><label class="f" for="dspDecomSel">Decom</label><select id="dspDecomSel" title="The Decommissioned mark of this tool, set with Mark as Decommissioned. It does not read ServiceNow"><option value="">Any</option><option value="todo">To do</option><option value="done">Decommissioned</option></select></span>
           <span class="dspfp"><label class="f" for="dspSearch">Search</label><input type="text" id="dspSearch" style="width:250px" autocomplete="off" placeholder="Serial, asset tag, part number, box, model">
           <select id="dspMatch" aria-label="How the search matches" title="Contains: anywhere in the serial, asset tag, part number, box or model. Starts with: the beginning of the serial or of the asset tag; several beginnings can be typed, separated by spaces. The two "Does not" choices list everything else"><option value="">Contains</option><option value="starts">Starts with</option><option value="not">Does not contain</option><option value="notstarts">Does not start with</option></select></span>
         </div>
@@ -1116,6 +1144,22 @@
             <button class="btn small ghost" id="btnDspMove">Move</button>
             <button class="linkbtn" id="btnDspMoveUndo" style="display:none">Undo last move</button>
           </span>
+        </div>
+        <div class="asbatch" id="dspBatch" style="margin:10px 0 0">
+          <div class="row" id="dspBatchIdle">
+            <b title="For the ServiceNow decommission: copy a batch, paste it there, then mark it here">Copy in batches <span style="font-weight:400;color:var(--muted)">(for decommission)</span></b>
+            <label>Devices per batch <input type="number" id="dspBatchSize" min="1" max="5000" step="1" value="100"></label>
+            <label>Copy <select id="dspBatchKind"><option value="serial">Serials</option><option value="asset">Asset tags</option><option value="rows">Rows for Excel</option></select></label>
+            <button class="btn small" id="btnDspBatchCopy">Copy next 100</button>
+            <span id="dspBatchInfo" style="font-size:13px;color:var(--muted)"></span>
+            <button class="linkbtn" id="btnDspBatchUndo" style="display:none">Undo last batch</button>
+          </div>
+          <div class="row" id="dspBatchPending" style="display:none">
+            <span id="dspBatchPendingText" style="flex:1 1 320px"></span>
+            <button class="btn small" id="btnDspBatchMark">Mark as Decommissioned</button>
+            <button class="btn small ghost" id="btnDspBatchAgain">Copy again</button>
+            <button class="linkbtn" id="btnDspBatchDiscard">Discard</button>
+          </div>
         </div>
         <div class="dspdelform" id="dspDelForm" style="display:none">
           <b id="dspDelFormTitle"></b>
@@ -1443,7 +1487,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.26.4';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.27.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -2714,66 +2758,111 @@ function asExport(){
   XLSX.utils.book_append_sheet(wb, ws, ('Devices ' + state.current).slice(0, 31));
   downloadBlob(new Blob([XLSX.write(wb, {type:'array', bookType:'xlsx'})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), base + '.xlsx');
 }
-// devices of the list that can still go into a batch, in the order shown; one entry per device
-function asBatchEligible(){
+/* "Copy in batches" (v1.27.0: one engine, two bars: device list and Disposal page). Both bars share the batch size, what is
+   copied and the Decommissioned marks; each keeps its own copied batch waiting for "Mark as Decommissioned".
+   A bar B = {id, Btn, list(), get(), set(p), text(rows, kind), redraw()}: elements are B.id + suffix and 'btn' + B.Btn + suffix.
+   Rows need: id, dkey, decom, serial, asset, model, warranty (yyyy-mm-dd), cat, place. */
+let dspPending = null;
+// devices of a list that can still go into a batch, in the order shown; one entry per device
+function batchEligibleOf(list){
   const need = asBatch.kind === 'rows' ? '' : asBatch.kind, seen = new Set(), out = [];
-  for (const r of asShown){
+  for (const r of list){
     if (r.decom || !r.dkey || (need && !r[need]) || seen.has(r.dkey)) continue;
     seen.add(r.dkey); out.push(r);
   }
   return out;
 }
+function asBatchEligible(){ return batchEligibleOf(asShown); }
 function asBatchText(rows, kind){
   if (kind === 'rows'){ const cols = asVisible(); return [cols.map(c => c.t).join('\t')].concat(rows.map(r => cols.map(c => asText(r, c.k).replace(/[\t\r\n]+/g, ' ')).join('\t'))).join('\r\n'); }
   return rows.map(r => r[kind]).join('\r\n');
 }
-function asRenderBatch(){
-  const word = {serial:'serial', asset:'asset tag', rows:'row'}[asBatch.kind];
-  const el = asBatchEligible(), n = Math.min(asBatch.size, el.length), p = asPending;
-  if (document.activeElement !== $('asBatchSize')) $('asBatchSize').value = asBatch.size;
-  $('asBatchKind').value = asBatch.kind;
-  $('asBatch').className = 'asbatch' + (p ? ' pend' : '');
-  $('asBatchIdle').style.display = p ? 'none' : ''; $('asBatchPending').style.display = p ? '' : 'none';
-  if (p){
-    $('asBatchPendingText').innerHTML = '<b>Batch of ' + p.n + ' copied</b> (' + {serial:'serials', asset:'asset tags', rows:'rows'}[p.kind] + '): ' + esc(p.first) + (p.n > 1 ? ' to ' + esc(p.last) : '') + '. Paste it in ServiceNow, then mark it here. ' + (el.length - Math.min(el.length, p.n)) + ' more to do after this one.' +
-      ((p.models && p.models.some(m => m[0])) ? '<br>In this batch: ' + p.models.slice(0, 4).map(m => m[1] + ' × ' + esc(asModelLabel(m[0]))).join(', ') + (p.models.length > 4 ? ' and ' + (p.models.length - 4) + ' more model' + (p.models.length - 4 === 1 ? '' : 's') : '') + '.' : '') +
-      ((p.cats && p.cats.length) ? '<br>Category: ' + p.cats.map(c => c[1] + ' × ' + esc(c[0])).join(', ') + '.' : '') +
-      (p.inStock ? '<br><span class="aswarnw">' + p.inStock + ' of ' + p.n + ' ' + (p.inStock === 1 ? 'is' : 'are') + ' in Stockroom Inventory, not in Disposal. Make sure ' + (p.inStock === 1 ? 'it is' : 'they are') + ' meant to be decommissioned.</span>' : '') +
-      (p.inW ? '<br><span class="aswarnw">' + p.inW + ' of ' + p.n + ' ' + (p.inW === 1 ? 'is' : 'are') + ' still under warranty (until ' + esc(p.maxW) + '). Make sure this batch is meant to be decommissioned.</span>' : '');
-    return;
-  }
-  const done = asShown.filter(r => r.decom).length, need = asBatch.kind === 'rows' ? '' : asBatch.kind;
-  const skip = asShown.filter(r => !r.decom && (!r.dkey || (need && !r[need]))).length;
-  $('btnAsBatchCopy').textContent = 'Copy next ' + (n || asBatch.size);
-  $('btnAsBatchCopy').disabled = !n;
-  $('asBatchInfo').textContent = !asShown.length ? '' :
-    (el.length ? el.length + ' to do' + ' · ' + Math.ceil(el.length / asBatch.size) + ' batch' + (Math.ceil(el.length / asBatch.size) === 1 ? '' : 'es') : 'Nothing left to copy in this list') +
-    ((() => { const cc = new Map(); el.forEach(r => cc.set(r.cat, (cc.get(r.cat) || 0) + 1)); return cc.size > 1 ? ' · mixed: ' + [...cc.entries()].sort((a, b) => b[1] - a[1]).map(c => c[1] + ' ' + c[0]).join(' + ') : ''; })()) +
-    (done ? ' · ' + done + ' decommissioned' : '') + ' · ' + asShown.length + ' shown' +
-    (skip ? ' · ' + skip + ' without ' + (need === 'asset' ? 'an asset tag' : 'a serial') + ' left out' : '');
-  let last = 0, lastN = 0;
-  for (const k in (state.decom || {})){ const b = state.decom[k].batch || 0; if (b > last){ last = b; lastN = 1; } else if (b === last) lastN++; }
-  $('btnAsBatchUndo').style.display = lastN ? '' : 'none';
-  $('btnAsBatchUndo').textContent = 'Undo last mark (' + lastN + ')';
+function batchMake(rows, text){
+  const lab = r => r.serial || r.asset;
+  const mc = new Map(); rows.forEach(r => mc.set(r.model, (mc.get(r.model) || 0) + 1));
+  const today = asDay(Date.now()), inW = rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.warranty) && r.warranty >= today);
+  const cc = new Map(); rows.forEach(r => cc.set(r.cat, (cc.get(r.cat) || 0) + 1));
+  return {keys: rows.map(r => r.dkey), ids: new Set(rows.map(r => r.id)), kind: asBatch.kind, text, n: rows.length, first: lab(rows[0]), last: lab(rows[rows.length - 1]),
+    models: [...mc.entries()].sort((a, b) => b[1] - a[1]), inW: inW.length, maxW: inW.map(r => r.warranty).sort().pop() || '',
+    cats: [...cc.entries()].sort((a, b) => b[1] - a[1]), inStock: rows.filter(r => r.place === 'stock').length};
 }
-async function asBatchCopy(again){
-  let p = again ? asPending : null;
+function batchPendHtml(p, el){
+  return '<b>Batch of ' + p.n + ' copied</b> (' + {serial:'serials', asset:'asset tags', rows:'rows'}[p.kind] + '): ' + esc(p.first) + (p.n > 1 ? ' to ' + esc(p.last) : '') + '. Paste it in ServiceNow, then mark it here. ' + (el.length - Math.min(el.length, p.n)) + ' more to do after this one.' +
+    ((p.models && p.models.some(m => m[0])) ? '<br>In this batch: ' + p.models.slice(0, 4).map(m => m[1] + ' × ' + esc(asModelLabel(m[0]))).join(', ') + (p.models.length > 4 ? ' and ' + (p.models.length - 4) + ' more model' + (p.models.length - 4 === 1 ? '' : 's') : '') + '.' : '') +
+    ((p.cats && p.cats.length) ? '<br>Category: ' + p.cats.map(c => c[1] + ' × ' + esc(c[0])).join(', ') + '.' : '') +
+    (p.inStock ? '<br><span class="aswarnw">' + p.inStock + ' of ' + p.n + ' ' + (p.inStock === 1 ? 'is' : 'are') + ' in Stockroom Inventory, not in Disposal. Make sure ' + (p.inStock === 1 ? 'it is' : 'they are') + ' meant to be decommissioned.</span>' : '') +
+    (p.inW ? '<br><span class="aswarnw">' + p.inW + ' of ' + p.n + ' ' + (p.inW === 1 ? 'is' : 'are') + ' still under warranty (until ' + esc(p.maxW) + '). Make sure this batch is meant to be decommissioned.</span>' : '');
+}
+function batchInfoText(list, el){
+  if (!list.length) return '';
+  const done = list.filter(r => r.decom).length, need = asBatch.kind === 'rows' ? '' : asBatch.kind;
+  const skip = list.filter(r => !r.decom && (!r.dkey || (need && !r[need]))).length, nb = Math.ceil(el.length / asBatch.size);
+  const cc = new Map(); el.forEach(r => cc.set(r.cat, (cc.get(r.cat) || 0) + 1));
+  return (el.length ? el.length + ' to do' + ' · ' + nb + ' batch' + (nb === 1 ? '' : 'es') : 'Nothing left to copy in this list') +
+    (cc.size > 1 ? ' · mixed: ' + [...cc.entries()].sort((a, b) => b[1] - a[1]).map(c => c[1] + ' ' + c[0]).join(' + ') : '') +
+    (done ? ' · ' + done + ' decommissioned' : '') + ' · ' + list.length + ' shown' +
+    (skip ? ' · ' + skip + ' without ' + (need === 'asset' ? 'an asset tag' : 'a serial') + ' left out' : '');
+}
+function batchLastKeys(){
+  let last = 0; for (const k in (state.decom || {})) last = Math.max(last, state.decom[k].batch || 0);
+  return last ? Object.keys(state.decom).filter(k => (state.decom[k].batch || 0) === last) : [];
+}
+function batchRender(B){
+  const list = B.list(), el = batchEligibleOf(list), n = Math.min(asBatch.size, el.length), p = B.get();
+  if (document.activeElement !== $(B.id + 'Size')) $(B.id + 'Size').value = asBatch.size;
+  $(B.id + 'Kind').value = asBatch.kind;
+  $(B.id).className = 'asbatch' + (p ? ' pend' : '');
+  $(B.id + 'Idle').style.display = p ? 'none' : ''; $(B.id + 'Pending').style.display = p ? '' : 'none';
+  if (p){ $(B.id + 'PendingText').innerHTML = batchPendHtml(p, el); return; }
+  $('btn' + B.Btn + 'Copy').textContent = 'Copy next ' + (n || asBatch.size);
+  $('btn' + B.Btn + 'Copy').disabled = !n;
+  $(B.id + 'Info').textContent = batchInfoText(list, el);
+  const lastN = batchLastKeys().length;
+  $('btn' + B.Btn + 'Undo').style.display = lastN ? '' : 'none';
+  $('btn' + B.Btn + 'Undo').textContent = 'Undo last Decommissioned mark (' + lastN + ')';
+  $('btn' + B.Btn + 'Undo').title = 'Removes the Decommissioned mark from the ' + lastN + ' device' + (lastN === 1 ? '' : 's') + ' marked last. Nothing changes in ServiceNow';
+}
+async function batchCopy(B, again){
+  let p = again ? B.get() : null;
   if (!p){
-    const rows = asBatchEligible().slice(0, asBatch.size);
+    const rows = batchEligibleOf(B.list()).slice(0, asBatch.size);
     if (!rows.length) return toast('Nothing left to copy in this list', true);
-    const lab = r => r.serial || r.asset;
-    const mc = new Map(); rows.forEach(r => mc.set(r.model, (mc.get(r.model) || 0) + 1));
-    const today = asDay(Date.now()), inW = rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.warranty) && r.warranty >= today);
-    const cc = new Map(); rows.forEach(r => cc.set(r.cat, (cc.get(r.cat) || 0) + 1));
-    p = {keys: rows.map(r => r.dkey), ids: new Set(rows.map(r => r.id)), kind: asBatch.kind, text: asBatchText(rows, asBatch.kind), n: rows.length, first: lab(rows[0]), last: lab(rows[rows.length - 1]),
-      models: [...mc.entries()].sort((a, b) => b[1] - a[1]), inW: inW.length, maxW: inW.map(r => r.warranty).sort().pop() || '',
-      cats: [...cc.entries()].sort((a, b) => b[1] - a[1]), inStock: rows.filter(r => r.place === 'stock').length};
+    p = batchMake(rows, B.text(rows, asBatch.kind));
   }
   if (!(await asCopyText(p.text))) return toast('Could not copy: the browser refused access to the clipboard', true, 4500);
-  asPending = p;
-  renderAssets();
+  B.set(p);
+  B.redraw();
   toast(p.n + ' ' + {serial:'serial', asset:'asset tag', rows:'row'}[p.kind] + (p.n === 1 ? '' : 's') + ' copied' + ((p.models && p.models[0] && p.models[0][0]) ? ': ' + p.models[0][1] + ' × ' + p.models[0][0] + (p.models.length > 1 ? ' and ' + (p.models.length - 1) + ' more model' + (p.models.length === 2 ? '' : 's') : '') : '') + (p.inW ? ' · ' + p.inW + ' still under warranty' : '') + '. Check the bar, paste in ServiceNow, then click "Mark as Decommissioned"', false, 8000);
 }
+const batchRedrawBoth = () => { renderAssets(); renderDisposal(); };          // a mark made on one page shows on the other
+const AS_B = {id:'asBatch', Btn:'AsBatch', list: () => asShown, get: () => asPending, set: p => { asPending = p; }, text: (rows, kind) => asBatchText(rows, kind), redraw: () => renderAssets()};
+const DSP_B = {id:'dspBatch', Btn:'DspBatch', list: () => dspTableRows, get: () => dspPending, set: p => { dspPending = p; }, text: (rows, kind) => dspBatchText(rows, kind), redraw: () => renderDisposal()};
+function asRenderBatch(){ batchRender(AS_B); }
+function dspRenderBatch(){ batchRender(DSP_B); }
+async function asBatchCopy(again){ return batchCopy(AS_B, again); }
+const asBatchSave = () => { try{ localStorage.setItem(AS_BATCH_KEY, JSON.stringify(asBatch)); }catch(e){} };
+const batchRenderBoth = () => { asRenderBatch(); try{ dspRenderBatch(); }catch(e){} };
+function batchWire(B){
+  $('btn' + B.Btn + 'Copy').onclick = () => batchCopy(B, false);
+  $('btn' + B.Btn + 'Again').onclick = () => batchCopy(B, true);
+  $('btn' + B.Btn + 'Discard').onclick = () => { B.set(null); B.redraw(); toast('Batch discarded: nothing was marked'); };
+  $('btn' + B.Btn + 'Mark').onclick = () => {
+    const p = B.get(); if (!p) return;
+    const n = asMark(p.keys, true);
+    B.set(null); batchRedrawBoth();
+    const left = batchEligibleOf(B.list()).length;
+    toast(n + ' marked as Decommissioned · ' + (left ? left + ' left in this list' : 'none left in this list'), false, 5000);
+  };
+  $('btn' + B.Btn + 'Undo').onclick = () => {
+    const keys = batchLastKeys();
+    if (!keys.length || !confirm('Remove the Decommissioned mark from the ' + keys.length + ' device' + (keys.length === 1 ? '' : 's') + ' marked last?\n\nThey go back to the list to do.')) return;
+    asMark(keys, false); batchRedrawBoth(); toast(keys.length + ' back in the list to do');
+  };
+  $(B.id + 'Size').onchange = () => { const v = Math.floor(+$(B.id + 'Size').value); asBatch.size = v >= 1 ? Math.min(5000, v) : 100; $(B.id + 'Size').value = asBatch.size; asBatchSave(); batchRenderBoth(); };
+  $(B.id + 'Size').oninput = () => { const v = Math.floor(+$(B.id + 'Size').value); if (v >= 1){ asBatch.size = Math.min(5000, v); batchRenderBoth(); } };
+  $(B.id + 'Kind').onchange = () => { asBatch.kind = $(B.id + 'Kind').value; asBatchSave(); batchRenderBoth(); };
+}
+batchWire(AS_B); batchWire(DSP_B);
 $('btnAsModel').onclick = () => { asModelOpen = !asModelOpen; renderAssets(); };
 $('btnAsModelDone').onclick = () => { asModelOpen = false; renderAssets(); };
 $('btnAsModelNone').onclick = () => { asF.models.clear(); renderAssets(); };
@@ -2782,26 +2871,6 @@ $('asModelList').addEventListener('change', e => {
   const m = asModelNames[+i]; e.target.checked ? asF.models.add(m) : asF.models.delete(m);
   renderAssets();
 });
-$('btnAsBatchCopy').onclick = () => asBatchCopy(false);
-$('btnAsBatchAgain').onclick = () => asBatchCopy(true);
-$('btnAsBatchDiscard').onclick = () => { asPending = null; renderAssets(); toast('Batch discarded: nothing was marked'); };
-$('btnAsBatchMark').onclick = () => {
-  if (!asPending) return;
-  const n = asMark(asPending.keys, true);
-  asPending = null; renderAssets();
-  const left = asBatchEligible().length;
-  toast(n + ' marked as Decommissioned · ' + (left ? left + ' left in this list' : 'none left in this list'), false, 5000);
-};
-$('btnAsBatchUndo').onclick = () => {
-  let last = 0; for (const k in (state.decom || {})) last = Math.max(last, state.decom[k].batch || 0);
-  const keys = Object.keys(state.decom || {}).filter(k => (state.decom[k].batch || 0) === last);
-  if (!keys.length || !confirm('Remove the Decommissioned mark from the ' + keys.length + ' device' + (keys.length === 1 ? '' : 's') + ' marked last?\n\nThey go back to the list to do.')) return;
-  asMark(keys, false); renderAssets(); toast(keys.length + ' back in the list to do');
-};
-const asBatchSave = () => { try{ localStorage.setItem(AS_BATCH_KEY, JSON.stringify(asBatch)); }catch(e){} };
-$('asBatchSize').onchange = () => { const v = Math.floor(+$('asBatchSize').value); asBatch.size = v >= 1 ? Math.min(5000, v) : 100; $('asBatchSize').value = asBatch.size; asBatchSave(); asRenderBatch(); };
-$('asBatchSize').oninput = () => { const v = Math.floor(+$('asBatchSize').value); if (v >= 1){ asBatch.size = Math.min(5000, v); asRenderBatch(); } };
-$('asBatchKind').onchange = () => { asBatch.kind = $('asBatchKind').value; asBatchSave(); asRenderBatch(); };
 $('asDecom').onchange = () => { asF.decom = $('asDecom').value; renderAssets(); };
 const asSelKeys = () => asShown.filter(r => asSel.has(r.id)).map(r => r.dkey);
 $('btnAsSelMark').onclick = () => { const n = asMark(asSelKeys(), true); asSel.clear(); renderAssets(); toast(n + ' marked as Decommissioned'); };
@@ -5357,13 +5426,15 @@ function dspRows(month, boxFilter){
         warrantyLabel: wl ? dspFmt(wl) : (s.warranty||''), warrantyCmdb: wc ? dspFmt(wc) : (c ? (c.warranty||'') : ''),
         inWarranty: wBest ? (wBest > today ? 'Yes' : 'No') : '',
         snow: c ? (c.substate || c.state || '') : (inFile ? 'Pending disposal (disposal export)' : ''),
-        flags, at: s.at || '', by: s.scannedBy || '', dkey: devKey(s), delivered: (dlvOf(s) || {}).at || '', lot: (dlvOf(s) || {}).lot || ''});
+        flags, at: s.at || '', by: s.scannedBy || '', dkey: devKey(s), delivered: (dlvOf(s) || {}).at || '', lot: (dlvOf(s) || {}).lot || '',
+        id: id + '|' + s.value, decom: (state.decom && state.decom[devKey(s)]) ? state.decom[devKey(s)].at : '', warranty: wBest ? dspFmt(wBest) : '',
+        cat: dlvOf(s) ? 'Delivered to vendor' : PLACE_T[place]});
     }
   }
   return out;
 }
 /* what the Disposal page lists: vendor status, lot and scan date on top of month and box (v1.24.0) */
-const dspF = {status:'here', lot:'', date:'', from:'', to:'', place:'', model:''};   // place: '' = both lists; model: '' = all, '?' = no model
+const dspF = {status:'here', lot:'', date:'', from:'', to:'', place:'', model:'', decom:'', war:''};   // war: 'yes' = only devices still under warranty   // place: '' = both lists; model: '' = all, '?' = no model
 // v1.26.3: the search box of the Disposal page. Starts with = beginnings of the serial or asset tag; Contains = anywhere in serial, asset tag, part number, box, model
 function dspSearchTest(){
   const sv = $('dspSearch').value.trim().toUpperCase(); if (!sv) return null;
@@ -5372,7 +5443,7 @@ function dspSearchTest(){
   const nq = norm(sv);
   return r => (!!(nq && (norm(r.serial).includes(nq) || norm(r.asset).includes(nq) || norm(r.part).includes(nq))) || r.box.toUpperCase().includes(sv) || r.model.toUpperCase().includes(sv)) !== neg;
 }
-function dspFilter(rows){
+function dspFilter(rows, skip){          // skip = 'decom' or 'war': leave that one filter out (a tile counts what its own filter would list)
   const today = asDay(Date.now()), d7 = asDay(Date.now() - 6 * 86400000), hit = dspSearchTest();
   return rows.filter(r => {
     if (hit && !hit(r)) return false;
@@ -5380,6 +5451,8 @@ function dspFilter(rows){
     if (dspF.status === 'delivered' && (!r.delivered || (dspF.lot && r.lot !== dspF.lot))) return false;
     if (dspF.place && r.place !== dspF.place) return false;
     if (dspF.model && (r.model || '?') !== dspF.model) return false;
+    if (skip !== 'decom' && dspF.decom && (dspF.decom === 'done') !== !!r.decom) return false;
+    if (skip !== 'war' && dspF.war && r.inWarranty !== 'Yes') return false;
     if (dspF.date){
       const d = asDay(r.at);
       if (dspF.date === 'today' && d !== today) return false;
@@ -5432,7 +5505,7 @@ function renderDisposal(){
   $('dspLotSel').innerHTML = '<option value="">All lots ('+lots.length+')</option>' + lots.map(l => '<option value="'+esc(l === '(no lot name)' ? '' : l)+'"'+(l === '(no lot name)' ? ' disabled' : '')+'>'+esc(l)+'</option>').join('');
   $('dspLotSel').value = dspF.lot;
   { // category and model
-    $('dspMatch').value = asMatch;
+    $('dspMatch').value = asMatch; $('dspDecomSel').value = dspF.decom;
     $('dspSearch').placeholder = asByStart() ? AS_PH_START : 'Serial, asset tag, part number, box, model';
     $('dspPlaceSel').value = dspF.place;
     const mc = new Map(); allRows.forEach(r => mc.set(r.model || '?', (mc.get(r.model || '?') || 0) + 1));
@@ -5447,18 +5520,32 @@ function renderDisposal(){
   const inW = rows.filter(r => r.inWarranty === 'Yes').length;
   const models = new Set(rows.map(r => r.model || '(unknown)')).size;
   const stat = (n,l,cls) => '<div class="stat '+(cls||'')+'"><div class="n">'+n+'</div><div class="l">'+l+'</div></div>';
-  $('dspStats').innerHTML = stat(soonN, 'To be disposed soon') + stat(holdN, 'On hold') + stat(delN, 'Delivered to vendor') + stat(rows.length, 'Devices listed') +
+  // v1.27.0: a tile that names a filter is a button that sets it (again = off). Each counts what it would list.
+  const tile = (key, n, l, cls, on, title, sub) => '<button type="button" class="stat statbtn '+(cls||'')+(on ? ' on' : '')+'" data-dstat="'+key+'" aria-pressed="'+(on ? 'true' : 'false')+'" title="'+esc(title)+'"><div class="n">'+n+'</div><div class="l">'+l+'</div>'+(sub ? '<div class="s">'+sub+'</div>' : '')+'</button>';
+  const inWN = dspFilter(allRows, 'war').filter(r => r.inWarranty === 'Yes').length;
+  const decRows = dspFilter(allRows, 'decom'), decN = decRows.filter(r => r.decom).length;
+  const notDel = dspF.status !== 'delivered', onlyAttn = $('dspOnlyFlags').checked;
+  $('dspStats').innerHTML = tile('soon', soonN, 'To be disposed soon', '', notDel && dspF.place === 'soon', 'List only the devices to be disposed soon. Click again to list both') +
+    tile('hold', holdN, 'On hold', '', notDel && dspF.place === 'hold', 'List only the devices on hold. Click again to list both') +
+    tile('delivered', delN, 'Delivered to vendor', '', !notDel, 'List the devices already delivered to the vendor. Click again for the ones still here') +
+    tile('all', rows.length, 'Devices listed', '', false, 'Show everything of this Status and Category: clears Model, Box, Scanned, Decom, warranty and Search') +
     stat(new Set(rows.map(r => r.box)).size, 'Boxes') +
-    stat(rows.length ? models : 0, 'Models') + stat(inW, 'Still under warranty', inW ? 'warnstat' : '') +
-    stat(attn, 'Need attention', attn ? 'errstat' : (rows.length ? 'okstat' : ''));
+    stat(rows.length ? models : 0, 'Models') +
+    tile('decom', decN, 'Decommissioned', decN ? 'okstat' : '', dspF.decom === 'done', 'List only the devices marked as Decommissioned. Click again for all. For the ones still to do, set Decom to "To do"', (decRows.length - decN) + ' to do') +
+    tile('war', inWN, 'Still under warranty', inWN ? 'warnstat' : '', dspF.war === 'yes', 'List only the devices still under warranty. Click again for all') +
+    tile('attn', attn, 'Need attention', attn ? 'errstat' : (rows.length ? 'okstat' : ''), onlyAttn, 'List only the rows with a flag. Click again for all');
 
   const shown = $('dspOnlyFlags').checked ? rows.filter(r => r.flags.length) : rows;
   dspTableRows = shown;
+  if (dspPending && !dspPending.keys.some(k => shown.some(r => r.dkey === k))) dspPending = null;     // the copied batch is no longer in the list (another month or filter)
+  dspRenderBatch();
   { // v1.26.1: say when Model, Box, Scanned or "only attention" leave out part of the list that Status and Category ask for
     const full = bsel.value ? dspRows(month, '') : allRows;
     const base = full.filter(r => (dspF.status === 'here' ? !r.delivered : dspF.status === 'delivered' ? (r.delivered && (!dspF.lot || r.lot === dspF.lot)) : true) && (!dspF.place || r.place === dspF.place));
     const on = [];
     if (dspF.model) on.push('Model: ' + (dspF.model === '?' ? '(no model)' : dspF.model));
+    if (dspF.decom) on.push('Decom: ' + (dspF.decom === 'done' ? 'decommissioned' : 'to do'));
+    if (dspF.war) on.push('still under warranty');
     if (bsel.value) on.push('Box: ' + bsel.value);
     if (dspF.date) on.push('Scanned: ' + (dspF.date === 'today' ? 'today' : dspF.date === '7d' ? 'last 7 days' : (dspF.from || 'start') + ' to ' + (dspF.to || 'today')));
     if (dspSearchTest()) on.push(asByStart() ? (asNeg() ? 'Does not start with: ' : 'Starts with: ') + prefixesOf($('dspSearch').value).map(p => p + ' (' + base.filter(r => asStarts(r, p)).length + (asNeg() ? ' left out' : '') + ')').join(', ') : (asNeg() ? 'Does not contain: ' : 'Search: ') + $('dspSearch').value.trim());
@@ -5487,7 +5574,13 @@ function renderDisposal(){
     $('btnDspUndeliver').style.display = ld ? '' : 'none'; $('btnDspUndeliver').textContent = 'Put the ' + ld + ' delivered listed back to Here';
     let last = 0, lastN = 0;
     for (const k in (state.delivered || {})){ const b = state.delivered[k].batch || 0; if (b > last){ last = b; lastN = 1; } else if (b === last) lastN++; }
-    $('btnDspDelUndo').style.display = lastN ? '' : 'none'; $('btnDspDelUndo').textContent = 'Undo last mark (' + lastN + ')';
+    $('btnDspDelUndo').style.display = lastN ? '' : 'none'; $('btnDspDelUndo').textContent = 'Undo last delivered mark (' + lastN + ')';
+    $('btnDspDelUndo').title = 'Removes the "delivered to the vendor" mark from the ' + lastN + ' device' + (lastN === 1 ? '' : 's') + ' marked last. It has nothing to do with Decommissioned';
+    { // delivered marks of devices that are not in this month's count (handed over earlier): say so, the Undo button counts them
+      const here = new Set((bsel.value ? dspRows(month, '') : allRows).filter(r => r.delivered).map(r => r.dkey));
+      const gone = Object.keys(state.delivered || {}).filter(k => !here.has(k)).length;
+      if (gone) $('dspDelText').innerHTML += '<br><span style="color:var(--muted)">' + gone + ' more device' + (gone === 1 ? ' is' : 's are') + ' marked as delivered and not counted in ' + esc(month) + '.</span>';
+    }
     if (!lh) $('dspDelForm').style.display = 'none';
   }
   try{ dspRenderExp(); }catch(e){ /* first paint, before the export options are set up */ }
@@ -5498,16 +5591,16 @@ function renderDisposal(){
   if (!shown.length){
     $('dspTableWrap').innerHTML = '<div class="empty">'+(rows.length ? 'No rows need attention'
       : !allRows.length ? 'These boxes have no devices yet.'
-      : 'Nothing matches the filters: '+soonN+' to be disposed soon, '+holdN+' on hold, '+delN+' delivered to the vendor. Change Status, Category, Model, Scanned or Search at the top.')+'</div>';
+      : 'Nothing matches the filters: '+soonN+' to be disposed soon, '+holdN+' on hold, '+delN+' delivered to the vendor. Change Status, Category, Model, Scanned, Decom or Search at the top, or click the Devices listed tile.')+'</div>';
     return;
   }
   let h = '<table><thead><tr><th>Box</th><th>Category</th><th>Brand</th><th>Serial</th><th>Asset tag</th><th>Part #</th><th>Model</th><th>Warranty (label)</th><th>Warranty (CMDB)</th><th>In warranty</th><th>SNOW status</th><th>Scanned</th><th>Flags</th></tr></thead><tbody>';
   for (const r of shown){
-    h += '<tr class="clickable" data-dspbox="'+esc(r.box)+'">'+
+    h += '<tr class="clickable'+((dspPending && dspPending.ids.has(r.id)) ? ' aspend' : '')+'" data-dspbox="'+esc(r.box)+'">'+
       '<td class="mono">'+esc(r.box)+'</td>'+
       '<td>'+(r.delivered ? '<span class="pill gray" title="'+esc(r.lot || '')+'">Delivered '+esc(r.delivered)+'</span>'+(r.lot ? ' <span style="color:var(--muted);font-size:12px">'+esc(r.lot)+'</span>' : '') : r.place === 'hold' ? '<span class="pill warn" title="Still here, kept for a later disposal">On hold</span>' : '<span class="pill info" title="Still here, leaving with the next disposal">Soon</span>')+'</td>'+
       '<td>'+(DSP_BRAND[r.brand]||esc(r.brand))+'</td>'+
-      '<td class="mono"><b>'+esc(r.serial||'—')+'</b></td><td class="mono">'+esc(r.asset||'—')+'</td>'+
+      '<td class="mono"><b>'+esc(r.serial||'—')+'</b>'+(r.decom ? ' <span class="pill ok" title="Marked on '+esc(new Date(r.decom).toLocaleString())+'">Decommissioned</span>' : '')+'</td><td class="mono">'+esc(r.asset||'—')+'</td>'+
       '<td class="mono">'+esc(r.part||'—')+'</td><td'+(r.modelRaw && r.modelRaw !== r.model ? ' title="'+esc(r.modelRaw)+'"' : '')+'>'+esc(r.model||'—')+'</td>'+
       '<td class="mono">'+esc(r.warrantyLabel||'—')+'</td><td class="mono">'+esc(r.warrantyCmdb||'—')+'</td>'+
       '<td>'+(r.inWarranty==='Yes' ? '<span class="pill warn">Yes</span>' : (r.inWarranty==='No' ? '<span class="pill gray">No</span>' : '—'))+'</td>'+
@@ -5525,11 +5618,28 @@ $('dspLotSel').onchange = () => { dspF.lot = $('dspLotSel').value; renderDisposa
 $('dspPlaceSel').onchange = () => { dspF.place = $('dspPlaceSel').value; renderDisposal(); navSync(); };
 // back to the whole list of the chosen Status and Category; from the menu (fromMenu) Status goes back to Still here as well
 function dspClearNarrow(fromMenu){
-  dspF.model = ''; dspF.date = dspF.from = dspF.to = '';
+  dspF.model = ''; dspF.decom = ''; dspF.war = ''; dspF.date = dspF.from = dspF.to = '';
   $('dspFrom').value = $('dspTo').value = ''; $('dspBoxSel').value = ''; $('dspOnlyFlags').checked = false; $('dspSearch').value = '';
   if (fromMenu){ dspF.status = 'here'; dspF.lot = ''; }
 }
 $('btnDspShowAll').onclick = () => { dspClearNarrow(false); renderDisposal(); };
+$('dspDecomSel').onchange = () => { dspF.decom = $('dspDecomSel').value; renderDisposal(); };
+$('dspStats').addEventListener('click', e => {
+  const b = e.target.closest('button[data-dstat]'); if (!b) return;
+  const k = b.dataset.dstat;
+  if (k === 'soon' || k === 'hold'){
+    const on = dspF.place === k && dspF.status !== 'delivered';
+    dspF.place = on ? '' : k;
+    if (dspF.status === 'delivered'){ dspF.status = 'here'; dspF.lot = ''; }
+  }
+  else if (k === 'delivered'){ dspF.status = dspF.status === 'delivered' ? 'here' : 'delivered'; dspF.lot = ''; }
+  else if (k === 'all') dspClearNarrow(false);
+  else if (k === 'decom') dspF.decom = dspF.decom === 'done' ? '' : 'done';
+  else if (k === 'war') dspF.war = dspF.war ? '' : 'yes';
+  else if (k === 'attn') $('dspOnlyFlags').checked = !$('dspOnlyFlags').checked;
+  renderDisposal(); navSync();
+  const again = $('dspStats').querySelector('button[data-dstat="' + k + '"]'); if (again){ try{ again.focus(); }catch(err){} }   // the tiles were redrawn: keep the keyboard on the same one
+});
 $('dspSearch').addEventListener('input', () => renderDisposal());
 $('dspSearch').addEventListener('keydown', e => { if (e.key === 'Enter') $('dspSearch').select(); });
 $('dspMatch').onchange = () => { asMatch = asMatchOf($('dspMatch').value); try{ localStorage.setItem(AS_MATCH_KEY, asMatch); }catch(e){} renderDisposal(); renderAssets(); try{ $('dspSearch').focus(); }catch(e){} };
@@ -5737,6 +5847,12 @@ try{
 }catch(e){}
 function dspCleanSuffix(v){ return String(v || '').trim().replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); }
 const dspExpIdx = () => DSP_COLS.map((c, i) => dspExp.cols.includes(c) ? i : -1).filter(i => i >= 0);
+// what a batch copies on the Disposal page; "rows" = the columns chosen for the report (all of them when none is ticked)
+function dspBatchText(rows, kind){
+  if (kind !== 'rows') return rows.map(r => r[kind]).join('\r\n');
+  let idx = dspExpIdx(); if (!idx.length) idx = DSP_COLS.map((c, i) => i);
+  return [idx.map(i => DSP_COLS[i]).join('\t')].concat(rows.map(r => { const v = dspRowVals(r); return idx.map(i => String(v[i] == null ? '' : v[i]).replace(/[\t\r\n]+/g, ' ')).join('\t'); })).join('\r\n');
+}
 const dspPick = arr => dspExpIdx().map(i => arr[i]);
 let dspExpOpen = false;
 function dspRenderExp(){
