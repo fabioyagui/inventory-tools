@@ -2,13 +2,23 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.26.0
+  APP VERSION: 1.26.1
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.26.1 (2026-12-17) - Disposal page: a filter can no longer hide devices without saying so.
+                        When Model, Box, Scanned or "Only rows that need attention" leave out
+                        part of the list, a line above the table says "Showing 2 of 718", names
+                        the filters that are on and offers "Show all". Opening Disposal, To be
+                        disposed soon or On hold from the menu starts on the whole list, so the
+                        table matches the total next to the menu item (Model, Box, Scanned and
+                        Status go back to their defaults).
+                        MODEL NAMES: a ServiceNow model made only of product codes
+                        ("Hewlett-Packard 8U556UC#ABJ 8U556UC#ABJ") is now shown as the code
+                        (8U556UC), and 8U556UC is known as EliteBook 845 G10.
   v1.26.0 (2026-12-17) - Stockroom Inventory with groups, Disposal in two lists, Move to, and
                         short model names.
                         CATEGORIES: every device counted is in one of three places: Stockroom
@@ -675,6 +685,7 @@
   .asmdl td.src{font-family:Consolas,Menlo,monospace;font-size:12.5px;word-break:break-word}
   .asmdl input{font:inherit;font-size:13px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);width:100%;min-width:180px;max-width:320px}
   .asmdl input.set{border-color:var(--orange)}
+  .dspnarrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px;padding:9px 14px;border:1px solid #E8B36B;border-radius:12px;background:#FFF6E8;color:#4A3000;font-size:14px}
   /* charts shrink with a narrower window instead of pushing the page wider */
   .chartrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   @media (max-width:800px){.chartrow{grid-template-columns:minmax(0,1fr)}}
@@ -710,7 +721,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.26.1</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -1106,6 +1117,7 @@
             <label class="f">Site</label><input type="text" id="dspSite" style="width:140px" autocomplete="off">
           </div>
         </div>
+        <div class="dspnarrow" id="dspNarrow" style="display:none" role="status"><span id="dspNarrowText"></span><button class="btn small" id="btnDspShowAll">Show all</button></div>
         <div id="dspTableWrap" class="dspwrap" style="margin-top:12px"></div>
       </div>
     </div>
@@ -1401,7 +1413,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.26.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.26.1';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -1530,7 +1542,7 @@ function navGo(b){
   $('panel-'+b.dataset.tab).classList.add('active');
   setPageHead(b.dataset.kind === 'stock' ? 'stock' : b.dataset.tab);
   if (b.dataset.tab === 'assets'){ asF.kind = b.dataset.kind || ''; asF.group = b.dataset.group || ''; renderAssets(); setTimeout(()=>$('assetSearch').focus(), 50); }
-  if (b.dataset.tab === 'disposal'){ dspF.place = b.dataset.place || ''; renderDisposal(); }
+  if (b.dataset.tab === 'disposal'){ dspF.place = b.dataset.place || ''; dspClearNarrow(true); renderDisposal(); }
   navSync();
 }
 // the menu has several doors to two pages (device list: everything, Stockroom Inventory, one group; Disposal: all, soon, on hold).
@@ -1612,7 +1624,7 @@ function boxHasDisp(id, c){
 /* Short model names. The source of a device's model is the ServiceNow model text, or the part number on the label (without
    its "#..." regional ending) when ServiceNow has nothing. state.modelNames[source in capitals] is the name the user typed;
    without one the name is worked out: a known product code, else "family number generation" cut out of the text. */
-const MDL_CODES = {'48J76UC':'EliteBook 845 G8', '485H9UC':'EliteBook 835 G8', 'C3PV1UC':'ZBook 8 G1ak 14'};
+const MDL_CODES = {'48J76UC':'EliteBook 845 G8', '485H9UC':'EliteBook 835 G8', 'C3PV1UC':'ZBook 8 G1ak 14', '8U556UC':'EliteBook 845 G10'};
 const MDL_FAMILY = /\b(EliteBook|ProBook|ZBook|EliteDesk|ProDesk|EliteOne|ProOne|Elite Dragonfly|Dragonfly|Elite x2|ThinkPad|ThinkCentre|ThinkStation|ThinkBook|IdeaPad|Latitude|Precision|OptiPlex|Surface)\b/i;
 const MDL_STOP = /^(HP|Hewlett-Packard|Lenovo|Dell|Microsoft|Notebook|PC|Mobile|Workstation|Laptop|Desktop|Tower|Mini|SFF|AI|Next|Base|Model|Series|for|with|Healthcare|Edition|Bundle|Wolf|IDS|UMA)$/i;
 const mdlCode = v => String(v || '').toUpperCase().split('#')[0].replace(/[^A-Z0-9]/g, '');
@@ -1640,8 +1652,11 @@ function mdlShorten(raw){
     }
     if (out.length > 1) return out.join(' ');
   }
-  const cut = t.replace(/^(Hewlett[- ]Packard|HP Inc\.?|HP|Lenovo|Dell Inc\.?|Dell|Apple|Microsoft)\s+/i, '').split(' ').filter(w => !/#/.test(w)).join(' ').replace(/\s+(Notebook|Laptop)( PC)?$/i, '').trim();
-  return cut || t;
+  const noMaker = t.replace(/^(Hewlett[- ]Packard|HP Inc\.?|HP|Lenovo|Dell Inc\.?|Dell|Apple|Microsoft)\s+/i, '');
+  const cut = noMaker.split(' ').filter(w => !/#/.test(w)).join(' ').replace(/\s+(Notebook|Laptop)( PC)?$/i, '').trim();
+  if (cut) return cut;
+  const codes = [...new Set(noMaker.split(' ').map(mdlCode).filter(Boolean))];          // nothing but product codes: "8U556UC#ABJ 8U556UC#ABJ" -> 8U556UC
+  return codes.length ? codes.join(' / ') : t;
 }
 function mdlAuto(src){
   if (!src) return '';
@@ -5380,6 +5395,22 @@ function renderDisposal(){
 
   const shown = $('dspOnlyFlags').checked ? rows.filter(r => r.flags.length) : rows;
   dspTableRows = shown;
+  { // v1.26.1: say when Model, Box, Scanned or "only attention" leave out part of the list that Status and Category ask for
+    const full = bsel.value ? dspRows(month, '') : allRows;
+    const base = full.filter(r => (dspF.status === 'here' ? !r.delivered : dspF.status === 'delivered' ? (r.delivered && (!dspF.lot || r.lot === dspF.lot)) : true) && (!dspF.place || r.place === dspF.place));
+    const on = [];
+    if (dspF.model) on.push('Model: ' + (dspF.model === '?' ? '(no model)' : dspF.model));
+    if (bsel.value) on.push('Box: ' + bsel.value);
+    if (dspF.date) on.push('Scanned: ' + (dspF.date === 'today' ? 'today' : dspF.date === '7d' ? 'last 7 days' : (dspF.from || 'start') + ' to ' + (dspF.to || 'today')));
+    if ($('dspOnlyFlags').checked) on.push('only rows that need attention');
+    const hide = on.length > 0 && shown.length < base.length;
+    $('dspNarrow').style.display = hide ? '' : 'none';
+    if (hide){
+      const what = dspF.status === 'delivered' ? 'delivered' : dspF.place ? PLACE_T[dspF.place].toLowerCase() : dspF.status === 'all' ? 'disposal devices' : 'still here';
+      $('dspNarrowText').innerHTML = '<b>Showing ' + shown.length + ' of ' + base.length + ' ' + esc(what) + '.</b> The rest is left out by: ' + on.map(esc).join(' · ') + '.';
+      $('btnDspShowAll').textContent = 'Show all ' + base.length;
+    }
+  }
   { // delivery bar: what is here, what left, and the two actions on what the table lists
     const lh = shown.filter(r => !r.delivered && r.place === 'soon').length, lhold = shown.filter(r => !r.delivered && r.place === 'hold').length, ld = shown.filter(r => r.delivered).length;
     const perLot = lots.map(l => { const rs = allRows.filter(r => r.delivered && (r.lot || '(no lot name)') === l); return esc(l) + ': ' + rs.length + ' on ' + esc([...new Set(rs.map(r => r.delivered))].sort().join(', ')); });
@@ -5432,6 +5463,13 @@ function renderDisposal(){
 $('dspStatusSel').onchange = () => { dspF.status = $('dspStatusSel').value; if (dspF.status !== 'delivered') dspF.lot = ''; renderDisposal(); };
 $('dspLotSel').onchange = () => { dspF.lot = $('dspLotSel').value; renderDisposal(); };
 $('dspPlaceSel').onchange = () => { dspF.place = $('dspPlaceSel').value; renderDisposal(); navSync(); };
+// back to the whole list of the chosen Status and Category; from the menu (fromMenu) Status goes back to Still here as well
+function dspClearNarrow(fromMenu){
+  dspF.model = ''; dspF.date = dspF.from = dspF.to = '';
+  $('dspFrom').value = $('dspTo').value = ''; $('dspBoxSel').value = ''; $('dspOnlyFlags').checked = false;
+  if (fromMenu){ dspF.status = 'here'; dspF.lot = ''; }
+}
+$('btnDspShowAll').onclick = () => { dspClearNarrow(false); renderDisposal(); };
 $('dspModelSel').onchange = () => { dspF.model = $('dspModelSel').value; renderDisposal(); };
 $('dspMoveSel').onchange = () => renderDisposal();
 $('btnDspMove').onclick = () => {
