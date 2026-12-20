@@ -2,13 +2,34 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.27.0
+  APP VERSION: 1.28.0
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.28.0 (2026-12-21) - Add files: the page files what you give it. "Add files" (bar at the top
+                        and side menu), or drop files anywhere on the page. Each file is read and
+                        listed before anything is saved: what it is (scanner file in count or
+                        disposal mode, ServiceNow export, pending disposal list, Cost Center
+                        tasks, price list), where it goes, and whether it is new. Change the
+                        destination on the line if needed, then Save: the files are copied into
+                        the folders of the current month and the month is read again, so no
+                        Refresh is needed.
+                        DUPLICATES: a file whose content is already in the Data folder, in any
+                        month and under any name ("file (1).csv"), is not copied again; the list
+                        says where the original is. The same file twice in one drop is copied
+                        once. A different file with a name that exists is saved with "-2" at the
+                        end; nothing is overwritten and nothing is deleted.
+                        MONTH: always the current month of the Manager; a scanner file whose
+                        scans are from another month says so on its line.
+                        The original stays where it was (Downloads): the page saves a copy.
+                        Not recognised files are listed and not saved unless you choose a
+                        folder for them. Needs the Data folder connected with saving allowed.
+                        NEWEST EXPORT WINS: when a month folder holds several ServiceNow exports
+                        (or several pending disposal lists), the most recent file is the one
+                        read. Before, it was the first one the folder listed.
   v1.27.0 (2026-12-17) - "Copy in batches" on the Disposal page too. The same bar as on the device
                         list now sits above the Disposal table: choose how many devices per
                         batch (100) and what to copy (serials, asset tags, rows for Excel), click
@@ -693,6 +714,28 @@
   .stat.statbtn:hover{border-color:#AEB8C4;background:#FAFBFC}
   .stat.statbtn.on{border-color:var(--orange);background:#FFF4EC;box-shadow:0 0 0 2px rgba(242,101,34,.28)}
   .stat.statbtn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+  /* v1.28.0: Add files */
+  .afpanel{background:var(--card);border:1px solid var(--border);border-left:5px solid var(--orange);border-radius:12px;padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
+  .afpanel .afhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:10px}
+  .afpanel .afhead b{font-size:16px}
+  .afpanel .afhead span{color:var(--muted);font-size:13.5px}
+  .aftable{width:100%;border-collapse:collapse}
+  .aftable th{font-size:11.5px;text-align:left;color:var(--muted);font-weight:600;padding:4px 12px 6px 0;background:none;text-transform:none;letter-spacing:0}
+  .aftable td{padding:8px 12px 8px 0;vertical-align:top;font-size:13.5px;border-top:1px solid var(--border)}
+  .aftable td.fn{font-family:Consolas,Menlo,monospace;font-size:12.5px;word-break:break-all;min-width:150px}
+  .aftable td.fn small{display:block;font-family:inherit;color:var(--muted)}
+  .aftable select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);max-width:320px}
+  .aftable .afnote{display:block;color:#6B4500;font-size:12.5px;margin-top:3px}
+  .aftable .afmuted{display:block;color:var(--muted);font-size:12.5px;margin-top:3px;word-break:break-word}
+  .afwrap{overflow-x:auto}
+  .afacts{margin-top:12px}
+  .afacts #afNote{color:var(--muted);font-size:13px}
+  .afdrop{position:fixed;inset:0;z-index:9000;background:rgba(15,22,30,.62);display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .afdrop div{background:#fff;border:3px dashed var(--orange);border-radius:18px;padding:34px 46px;font-size:20px;font-weight:700;text-align:center;color:var(--ink)}
+  .afdrop span{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:6px}
+  #sideAdd{margin-top:auto}
+  #sideAdd + .siderefresh{margin-top:0}
+  @media (max-width:900px){ #sideAdd{margin-top:0} }
   /* v1.23.0: shared data line, Refresh, Disposal views */
   .dfshare{margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
   .dfshare.warn{color:#6B4500}
@@ -775,7 +818,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.27.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.28.0</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -796,6 +839,7 @@
     <div class="navsep"></div>
     <button class="quiet" data-tab="backup"><span class="nl">Backup</span></button>
   </nav>
+  <button class="siderefresh" id="sideAdd" title="Give the page scanner files or ServiceNow exports: it saves a copy in the right folder of the current month and leaves out what is already there">Add files</button>
   <button class="siderefresh" id="sideRefresh" title="Loads the shared data and reads the folders of the current month">Refresh from folder</button>
   <button class="sidefolder" id="sideFolder"><span class="dot"></span><span><b id="sideFolderT">Data folder</b><small id="sideFolderS">not connected</small></span></button>
 </aside>
@@ -816,6 +860,7 @@
         <button class="btn small ghost" id="btnDfKeep" style="display:none">Keep this folder</button>
         <button class="btn small ghost" id="btnDfCopy" style="display:none">Copy path</button>
         <button class="btn small ghost" id="btnDfWrite" style="display:none">Allow saving</button>
+        <button class="btn small" id="btnDfAdd" style="display:none" title="Give the page scanner files or ServiceNow exports: it saves a copy in the right folder of the current month and leaves out what is already there. Files can also be dropped anywhere on the page">Add files</button>
         <button class="btn small ghost" id="btnDfReload" style="display:none" title="Loads the shared data and reads the scanner files and ServiceNow exports of the current month">Refresh</button>
         <button class="btn small ghost" id="btnDfMap" style="display:none">Folder map</button>
       </div>
@@ -846,6 +891,18 @@
   </div>
 
   <!-- ================= MONTHS ================= -->
+  <input type="file" id="afInput" multiple accept=".csv,.xlsx,.xls" style="display:none" aria-hidden="true" tabindex="-1">
+  <div class="afpanel" id="afPanel" style="display:none" role="region" aria-label="Add files">
+    <div class="afhead"><b id="afTitle">Add files</b><span id="afSub"></span></div>
+    <div class="afwrap" id="afList"></div>
+    <div class="row afacts">
+      <button class="btn" id="btnAfSave">Save</button>
+      <button class="btn ghost" id="btnAfMore">Add more files</button>
+      <button class="linkbtn" id="btnAfCancel">Cancel</button>
+      <span id="afNote"></span>
+    </div>
+  </div>
+  <div class="afdrop" id="afDrop" style="display:none" aria-hidden="true"><div>Drop the files to add them to the Data folder<span>Nothing is saved before you confirm</span></div></div>
   <div class="panel active" id="panel-months">
     <div class="card">
       <div class="row" style="justify-content:space-between">
@@ -1487,7 +1544,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.27.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.28.0';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -3129,7 +3186,7 @@ async function dfReadTable(file, name){
     }
   }
   const buf = await ccWithTimeout(file.arrayBuffer(), 15000, 'Reading '+name);
-  const wb = XLSX.read(buf,{type:'array'});
+  const wb = XLSX.read(new Uint8Array(buf),{type:'array'});
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:'', raw:false});
 }
 async function impReadDir(sub, month){
@@ -3142,7 +3199,7 @@ async function impReadDir(sub, month){
       sawFiles++;
       try{
         const file = await ccWithTimeout(h.getFile(), 15000, 'Reading '+name);
-        out.push({name, objs: await dfReadTable(file, name)});
+        out.push({name, objs: await dfReadTable(file, name), mtime: +file.lastModified || 0});
       }catch(e){ errors.push(name+': '+(e.message||e)); }      // one bad file never hides the others
     }
   }catch(e){ return {files:out, sawFolder, sawFiles, errors, error:e.message}; }
@@ -3171,12 +3228,13 @@ async function impAutoload(month){
     // ServiceNow -> load ready for reconcile
     const sn = await impReadDir('ServiceNow', month);
     let snLoaded=false, snName='';
-    const snFile = sn.files.find(f=>{ const h=(f.objs[0]?Object.keys(f.objs[0]):[]).map(x=>x.toLowerCase()); return h.some(x=>x.includes('serial')); });
+    const newest = list => list.slice().sort((a, b) => (b.mtime || 0) - (a.mtime || 0))[0];      // several exports in one folder: the most recent one is read (v1.28.0)
+    const snFile = newest(sn.files.filter(f=>{ const h=(f.objs[0]?Object.keys(f.objs[0]):[]).map(x=>x.toLowerCase()); return h.some(x=>x.includes('serial')); }));
     if (snFile){ impLoadSnow(snFile.objs, snFile.name); snLoaded=true; snName=snFile.name; }
 
     // Disposal -> serials whose Substate is pending disposal, used to reclassify in Reconcile
     let dpRows=0, dpName='';
-    const dpFile = dp.files.find(f=>{ if (isScannerCsv(f) || /^disposal-report/i.test(f.name)) return false; const h=(f.objs[0]?Object.keys(f.objs[0]):[]); return findCol(h,['serial.?number','serial.?num','^serial$','^sn$','serial']); });
+    const dpFile = newest(dp.files.filter(f=>{ if (isScannerCsv(f) || /^disposal-report/i.test(f.name)) return false; const h=(f.objs[0]?Object.keys(f.objs[0]):[]); return findCol(h,['serial.?number','serial.?num','^serial$','^sn$','serial']); }));
     if (dpFile){ dpRows = loadDisposalRecords(dpFile.objs, dpFile.name); dpName=dpFile.name; }
 
     const res = {month, pc, dp, sn, pcImported, fromCount, fromDisposal, phone, snLoaded, snName, dpRows, dpName,
@@ -4908,6 +4966,7 @@ function dfRender(){
   show('btnDfWrite', !dfPending && dfPerm === 'read');
   show('btnDfMap', !dfPending && dfReady());
   show('btnDfReload', sup && !!ccDirHandle && !dfPending);
+  show('btnDfAdd', sup && !!ccDirHandle && !dfPending);
   shKick(); shRender();
   show('btnDfHomeCreate', sup && !!dfPending);
   show('btnDfKeep', sup && other && dfReady());
@@ -5215,6 +5274,232 @@ async function dfRefresh(){
 }
 $('btnDfReload').onclick = dfRefresh;
 $('sideRefresh').onclick = dfRefresh;
+
+/* ================= Add files (v1.28.0) =================
+   The user hands over files (button or drop anywhere); the page reads each one, says what it is and where it belongs, and
+   after "Save" writes a COPY into the folder of the current month and reads the month again. Nothing is overwritten or
+   deleted. A file is a duplicate when the same bytes are already somewhere in the known folders (any month, any name) or
+   earlier in the same list: size first, then byte by byte, so there is no hash to trust. */
+const AF_DEST = {
+  PhysicalCount:{t:'Count', month:true}, Disposal:{t:'Disposal', month:true}, ServiceNow:{t:'ServiceNow export', month:true},
+  Tasks:{t:'Cost Center tasks', month:true}, Hardware:{t:'Cost Center stock', month:true}, Value:{t:'Price list', month:false}
+};
+let afItems = [], afIndex = [], afBusy = false, afDone = false, afValueDir = 'Value', afMonth = '';
+const afParts = dest => dest === 'Value' ? [afValueDir] : [dest, afMonth];
+const afPathT = parts => parts.join('\\');
+const afSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const afSameParts = (a, b) => a.length === b.length && a.every((x, i) => dfNorm(x) === dfNorm(b[i]));
+async function afBytes(src){ return new Uint8Array(await ccWithTimeout(src.arrayBuffer(), 20000, 'Reading ' + (src.name || 'the file'))); }
+function afEqual(a, b){ if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+// every file already in the folders the page knows: [{parts, name, size, h}]
+async function afBuildIndex(){
+  const idx = [];
+  const scan = async (dh, parts) => {
+    for await (const [name, h] of dh.entries()){
+      if (h.kind !== 'file' || /^~\$/.test(name)) continue;
+      try{ const f = await ccWithTimeout(h.getFile(), 15000, 'Reading ' + name); idx.push({parts, name, size: f.size, h}); }catch(e){ /* cloud-only or locked: cannot be compared */ }
+    }
+  };
+  afValueDir = 'Value';
+  for (const root of Object.keys(AF_DEST)){
+    if (!AF_DEST[root].month){
+      for (const nm of ['Value', 'Values']){ try{ const vh = await ccDirHandle.getDirectoryHandle(nm); if (nm === 'Values' && !idx.some(e => e.parts[0] === 'Value')) afValueDir = 'Values'; await scan(vh, [nm]); }catch(e){} }
+      continue;
+    }
+    let rh; try{ rh = await ccDirHandle.getDirectoryHandle(root); }catch(e){ continue; }
+    for await (const [mn, mh] of rh.entries()) if (mh.kind === 'directory' && /^\d{4}-\d{2}$/.test(mn)) await scan(mh, [root, mn]);
+  }
+  return idx;
+}
+// what one file is, and where it belongs by default
+async function afClassify(file){
+  const it = {file, name: file.name, size: file.size, kind:'unknown', what:'', auto:'', dest:'', warn:'', bytes:null, dup:null, dupOf:'', res:''};
+  if (!/\.(csv|xlsx|xls)$/i.test(it.name)){ it.what = 'Not a CSV or Excel file'; return it; }
+  let objs;
+  try{ it.bytes = await afBytes(file); objs = await dfReadTable(file, it.name); }
+  catch(e){ it.kind = 'error'; it.what = 'Could not be read: ' + ((e && e.message) || e); return it; }
+  if (!objs || !objs.length){ it.what = 'Empty file: no rows'; return it; }
+  const head = Object.keys(objs[0]), low = head.map(h => String(h).trim().toLowerCase()), col = k => head[low.indexOf(k)];
+  const n = objs.length, rowsT = n + ' row' + (n === 1 ? '' : 's');
+  if (low.includes('box_id') && low.includes('value')){
+    const boxes = [...new Set(objs.map(r => String(r[col('box_id')] || '').trim()).filter(Boolean))];
+    const yes = v => ['true', '1', 'yes', 'y'].includes(String(v == null ? '' : v).trim().toLowerCase());
+    const dN = low.includes('disposal') ? objs.filter(r => yes(r[col('disposal')])).length : 0;
+    const months = low.includes('scanned_at') ? [...new Set(objs.map(r => String(r[col('scanned_at')] || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort() : [];
+    it.kind = 'scan'; it.auto = (dN && dN === n) ? 'Disposal' : 'PhysicalCount';
+    it.what = 'Scanner file, ' + (dN === n && dN ? 'disposal mode' : dN ? 'count and disposal boxes' : 'count mode') + ': ' + n + ' device' + (n === 1 ? '' : 's') + ' in ' + (boxes.length === 1 ? 'box ' + boxes[0] : boxes.length + ' boxes (' + boxes.slice(0, 3).join(', ') + (boxes.length > 3 ? ', …' : '') + ')');
+    if (dN && dN !== n) it.warn = 'Boxes in both modes: saved under Count, the disposal boxes keep their mark.';
+    if (months.length && !months.includes(afMonth)) it.warn = (it.warn ? it.warn + ' ' : '') + 'Scanned in ' + months.join(', ') + ': it will be saved and counted in ' + afMonth + '.';
+    return it;
+  }
+  if (/^disposal-report/i.test(it.name) || low.includes('vendor status') || (low.includes('box') && low.includes('flags') && low.includes('serial number'))){
+    it.kind = 'report'; it.what = 'A disposal report made by this page: nothing to file'; return it;
+  }
+  const schema = ccDetectSchema(objs), cSer = findCol(head, ['serial.?number','serial.?num','^serial$','^sn$','serial']);
+  if (schema === 'tasks'){
+    it.kind = 'tasks'; it.auto = 'Tasks'; it.what = 'Cost Center task export: ' + rowsT;
+    const wk = ccWeekFromName(it.name);
+    it.warn = wk ? '' : 'No W1 to W5 in the file name: Cost Center will count it as week 1.';
+    return it;
+  }
+  if (schema === 'values'){ it.kind = 'values'; it.auto = 'Value'; it.what = 'Price list: ' + rowsT; return it; }
+  if (schema === 'hardware' || cSer){
+    const cSub = findCol(head, ['^substate$','sub.?state','install.?status','sub.?status','disposal','^state$']), needles = disposalNeedleList();
+    const dN = cSub ? objs.filter(r => { const v = String(r[cSub] || '').trim().toLowerCase(); return needles.some(x => v.includes(x)); }).length : 0;
+    it.kind = 'snow';
+    if (cSub && dN >= n * 0.8){ it.auto = 'Disposal'; it.what = 'ServiceNow list, pending disposal: ' + rowsT; }
+    else { it.auto = 'ServiceNow'; it.what = 'ServiceNow hardware export: ' + rowsT; }
+    return it;
+  }
+  it.what = 'Not recognised. Columns: ' + head.slice(0, 4).join(', ') + (head.length > 4 ? ', …' : '');
+  return it;
+}
+// duplicates (content already in the folders, or earlier in the list) and default destinations
+async function afCheck(items){
+  for (const it of items){
+    if (!it.bytes){ try{ it.bytes = await afBytes(it.file); }catch(e){ continue; } }
+    it.dup = null; it.dupOf = '';
+    for (const e of afIndex){
+      if (e.size !== it.bytes.length) continue;
+      try{ if (afEqual(it.bytes, await afBytes(await e.h.getFile()))){ it.dup = e; break; } }catch(err){}
+    }
+    if (!it.dup){ const first = afItems.find(o => o !== it && o.bytes && afItems.indexOf(o) < afItems.indexOf(it) && afEqual(o.bytes, it.bytes)); if (first) it.dupOf = first.name; }
+    it.dest = (it.dup || it.dupOf) ? '' : it.auto;
+  }
+}
+// the name each file will get in its folder: a name that exists with other content gets -2, -3...; same content in that very folder = nothing to do
+function afPlan(){
+  const taken = {};
+  for (const it of afItems){
+    it.saveAs = ''; it.inPlace = false;
+    if (!it.dest) continue;
+    const parts = afParts(it.dest), key = parts.map(dfNorm).join('/');
+    if (it.dup && afSameParts(it.dup.parts, parts)){ it.inPlace = true; continue; }
+    const used = taken[key] || (taken[key] = new Set(afIndex.filter(e => afSameParts(e.parts, parts)).map(e => dfNorm(e.name))));
+    const m = /^(.*?)(\.[^.]+)?$/.exec(it.name), stem = m[1], ext = m[2] || '';
+    let name = it.name, k = 1;
+    while (used.has(dfNorm(name))) name = stem + '-' + (++k) + ext;
+    used.add(dfNorm(name)); it.saveAs = name;
+  }
+}
+function afOptions(it){
+  const keys = it.kind === 'scan' ? ['PhysicalCount', 'Disposal'] : ['ServiceNow', 'Disposal', 'Tasks', 'Hardware', 'Value'];
+  return '<option value="">Do not save</option>' + keys.map(k => '<option value="' + k + '"' + (it.dest === k ? ' selected' : '') + '>' + esc(AF_DEST[k].t + ': ' + afPathT(afParts(k))) + '</option>').join('');
+}
+function afStatus(it){
+  if (afDone) return it.res;
+  if (it.kind === 'error') return '<span class="pill err">Cannot be read</span>';
+  if (it.inPlace) return '<span class="pill gray">Already there</span><span class="afmuted">' + esc(afPathT(it.dup.parts) + '\\' + it.dup.name) + '</span>';
+  if (it.dest){
+    const forced = it.dup || it.dupOf;
+    return '<span class="pill ok">' + (forced ? 'Will be saved again' : 'New') + '</span>' +
+      (it.saveAs && it.saveAs !== it.name ? '<span class="afnote">Saved as ' + esc(it.saveAs) + ': that name exists with other content.</span>' : '') +
+      (it.dup ? '<span class="afmuted">Same content as ' + esc(afPathT(it.dup.parts) + '\\' + it.dup.name) + '</span>' : '');
+  }
+  if (it.dup) return '<span class="pill gray">Duplicate: not saved</span><span class="afmuted">Already in ' + esc(afPathT(it.dup.parts) + '\\' + it.dup.name) + '</span>';
+  if (it.dupOf) return '<span class="pill gray">Duplicate: not saved</span><span class="afmuted">Same content as ' + esc(it.dupOf) + ' in this list</span>';
+  if (it.kind === 'unknown' || it.kind === 'report') return '<span class="pill gray">Not saved</span>';
+  return '<span class="pill gray">Not saved</span><span class="afmuted">Choose a folder to save it.</span>';
+}
+function afRender(){
+  const p = $('afPanel'); if (!p) return;
+  p.style.display = afItems.length || afBusy ? '' : 'none';
+  if (!afItems.length && !afBusy) return;
+  afPlan();
+  const nSave = afItems.filter(it => it.saveAs).length, nDup = afItems.filter(it => !it.dest && (it.dup || it.dupOf)).length;
+  $('afTitle').textContent = afDone ? 'Add files: done' : 'Add files';
+  $('afSub').textContent = afBusy && !afItems.length ? 'Reading the files and checking what is already in the folder…'
+    : afDone ? '' : 'Folders of ' + afMonth + ' (the current month), in ' + dfRootName() + '. The page saves a copy; your file stays where it is.';
+  $('afList').innerHTML = !afItems.length ? '' : '<table class="aftable"><thead><tr><th>File</th><th>What it is</th><th>' + (afDone ? 'Folder' : 'Goes to') + '</th><th>' + (afDone ? 'Result' : 'Status') + '</th></tr></thead><tbody>' +
+    afItems.map((it, i) => '<tr><td class="fn">' + esc(it.name) + '<small>' + afSize(it.size) + '</small></td>' +
+      '<td>' + esc(it.what) + ((it.warn && (it.dest || afDone && it.savedTo)) ? '<span class="afnote">' + esc(it.warn) + '</span>' : '') + '</td>' +
+      '<td>' + (afDone ? (it.savedTo ? esc(it.savedTo) : '') : (it.kind === 'error' || it.kind === 'report' || !/\.(csv|xlsx|xls)$/i.test(it.name)) ? '' : '<select data-af="' + i + '" aria-label="Where ' + esc(it.name) + ' goes"' + (afBusy ? ' disabled' : '') + '>' + afOptions(it) + '</select>') + '</td>' +
+      '<td>' + afStatus(it) + '</td></tr>').join('') + '</tbody></table>';
+  $('btnAfSave').style.display = afDone ? 'none' : '';
+  $('btnAfSave').textContent = afBusy && afItems.length ? 'Saving…' : nSave ? 'Save ' + nSave + ' file' + (nSave === 1 ? '' : 's') : 'Nothing to save';
+  $('btnAfSave').disabled = afBusy || !nSave;
+  $('btnAfMore').disabled = afBusy;
+  $('btnAfCancel').textContent = afDone ? 'Close' : 'Cancel';
+  $('afNote').textContent = afDone ? '' : nDup ? nDup + ' duplicate' + (nDup === 1 ? '' : 's') + ' left out' : '';
+}
+// files handed over (button or drop)
+async function afAdd(fileList){
+  const files = [...(fileList || [])].filter(f => f && f.name);
+  if (!files.length) return;
+  if (!ccSupported()) return toast('Add files needs Chrome or Edge on a computer. Use the "Choose file" buttons of each tab instead', true, 6000);
+  if (!ccDirHandle || dfPending){ dfFlash(); return toast('Connect the Data folder first (bar at the top of the page), then add the files', true, 6000); }
+  if (afBusy) return toast('Still working on the previous files', true);
+  if (afDone){ afItems = []; afDone = false; }
+  afBusy = true; afMonth = state.current; afRender();
+  try{
+    await dfEnsureRead();
+    afIndex = await afBuildIndex();
+    const fresh = [];
+    for (const f of files){ const it = await afClassify(f); afItems.push(it); fresh.push(it); }
+    await afCheck(fresh);
+  }catch(e){ toast('Add files: ' + ((e && e.message) || e), true, 6000); }
+  finally{ afBusy = false; afRender(); }
+  try{ $('afPanel').scrollIntoView({block:'nearest'}); }catch(e){}
+}
+async function afSave(){
+  if (afBusy) return;
+  afPlan();
+  const todo = afItems.filter(it => it.saveAs);
+  if (!todo.length) return;
+  if (!(await dfTryWrite())){ dfFlash(); return toast('Saving needs your permission: click "Allow saving" in the bar at the top, then Save again', true, 7000); }
+  afBusy = true; afRender();
+  let ok = 0, bad = 0, core = false, cost = false;
+  for (const it of afItems){
+    const parts = it.dest ? afParts(it.dest) : null;
+    it.savedTo = ''; 
+    if (it.saveAs){
+      try{
+        await dfSaveFile(parts, it.saveAs, it.file);
+        ok++; it.savedTo = afPathT(parts);
+        it.res = '<span class="pill ok">Saved</span>' + (it.saveAs !== it.name ? '<span class="afmuted">as ' + esc(it.saveAs) + '</span>' : '');
+        if (['PhysicalCount', 'Disposal', 'ServiceNow'].includes(it.dest)) core = true; else cost = true;
+      }catch(e){ bad++; it.res = '<span class="pill err">Not saved</span><span class="afmuted">' + esc((e && e.message) || String(e)) + '</span>'; }
+    } else if (it.inPlace || it.dup) it.res = '<span class="pill gray">Duplicate: not saved</span><span class="afmuted">Already in ' + esc(afPathT(it.dup.parts) + '\\' + it.dup.name) + '</span>';
+    else if (it.dupOf) it.res = '<span class="pill gray">Duplicate: not saved</span><span class="afmuted">Same content as ' + esc(it.dupOf) + '</span>';
+    else it.res = '<span class="pill gray">Not saved</span>';
+  }
+  const dups = afItems.filter(it => !it.saveAs && (it.dup || it.dupOf)).length;
+  let read = null;
+  if (core){ try{ read = await impAutoload(afMonth); }catch(e){} }
+  afBusy = false; afDone = true; afRender();
+  toast(ok + ' file' + (ok === 1 ? '' : 's') + ' saved' + (dups ? ' · ' + dups + ' duplicate' + (dups === 1 ? '' : 's') + ' left out' : '') + (bad ? ' · ' + bad + ' could not be saved' : '') +
+    (core ? (read ? ' · ' + afMonth + ' read again' : ' · the folders could not be read: click Refresh') : '') + (cost ? ' · Cost Center: open that tab and click Auto-load month' : ''), !!bad || (core && !read), 8000);
+}
+$('btnDfAdd').onclick = $('sideAdd').onclick = $('btnAfMore').onclick = () => {
+  if (!ccSupported()) return toast('Add files needs Chrome or Edge on a computer. Use the "Choose file" buttons of each tab instead', true, 6000);
+  if (!ccDirHandle || dfPending){ dfFlash(); return toast('Connect the Data folder first (bar at the top of the page), then add the files', true, 6000); }
+  $('afInput').value = ''; $('afInput').click();
+};
+$('afInput').onchange = () => afAdd($('afInput').files);
+$('btnAfSave').onclick = afSave;
+$('btnAfCancel').onclick = () => { if (afBusy) return; afItems = []; afDone = false; afRender(); };
+$('afList').addEventListener('change', e => {
+  const i = e.target && e.target.dataset ? e.target.dataset.af : undefined; if (i === undefined || afBusy) return;
+  afItems[+i].dest = e.target.value; afRender();
+});
+// drop anywhere on the page; the drop zones of the tabs (ids starting with "dz") keep their own behaviour
+{
+  const hasFiles = e => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'));
+  const inZone = e => !!(e.target && e.target.closest && e.target.closest('[id^="dz"]'));
+  const hide = () => { $('afDrop').style.display = 'none'; };
+  window.addEventListener('dragover', e => {
+    if (!hasFiles(e)) return;
+    if (inZone(e)) return hide();
+    e.preventDefault(); $('afDrop').style.display = '';
+  });
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) hide(); });
+  window.addEventListener('drop', e => {
+    hide();
+    if (!hasFiles(e) || e.defaultPrevented || inZone(e)) return;
+    e.preventDefault();
+    afAdd(e.dataTransfer.files);
+  });
+}
 
 /* ---- folder map: what goes where, and what is there right now ---- */
 function dfMapDefs(m){
