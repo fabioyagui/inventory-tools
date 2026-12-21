@@ -2,13 +2,35 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.28.0
+  APP VERSION: 1.28.1
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.28.1 (2026-12-21) - FIX: new scans of a box that was already counted were ignored. When a
+                        box has several scanner files in the month folder (the scanner names a
+                        continued box "BOX(1)", "BOX(2)": same box, new scans), Refresh adds
+                        them together. It decided whether the box needed reading again from one
+                        date, and took that date from whichever file the folder listed last, not
+                        from the latest one. A file with "(1)" in its name is listed before the
+                        first file of the box, so a continuation added after the first Refresh
+                        was skipped and its devices never reached the count. An older file
+                        added later was skipped as well.
+                        Now: the date of a box is its latest scan or closing time over all its
+                        files, and the page remembers which devices the files of each box held
+                        the last time they were read. When that changes (a file added, replaced
+                        or removed), the box is read again from all its files. When nothing
+                        changed, the box is left alone, so devices moved or removed by hand in
+                        the Manager stay as they are.
+                        FIRST REFRESH AFTER THIS UPDATE: a box whose files hold a device that is
+                        counted nowhere in the month is read again, which brings in the scans
+                        that were skipped. A device removed by hand from such a box comes back
+                        once.
+                        ADD FILES: each scanner line now gives the time of its last scan and how
+                        many of its devices are not in the count yet. A duplicate file whose
+                        devices are not counted offers "Read the folders again".
   v1.28.0 (2026-12-21) - Add files: the page files what you give it. "Add files" (bar at the top
                         and side menu), or drop files anywhere on the page. Each file is read and
                         listed before anything is saved: what it is (scanner file in count or
@@ -818,7 +840,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.28.0</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.28.1</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -897,6 +919,7 @@
     <div class="afwrap" id="afList"></div>
     <div class="row afacts">
       <button class="btn" id="btnAfSave">Save</button>
+      <button class="btn" id="btnAfRead" style="display:none" title="Reads the scanner files and exports of the current month from the folders, as Refresh does">Read the folders again</button>
       <button class="btn ghost" id="btnAfMore">Add more files</button>
       <button class="linkbtn" id="btnAfCancel">Cancel</button>
       <span id="afNote"></span>
@@ -1544,7 +1567,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.28.0';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.28.1';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -3223,7 +3246,7 @@ async function impAutoload(month){
     if (pcRows.length){
       const allKeys=new Set(); pcRows.forEach(o=>Object.keys(o).forEach(k=>allKeys.add(k)));
       pcRows.forEach(o=>allKeys.forEach(k=>{ if(!(k in o)) o[k]=''; }));   // older CSVs may lack special_storage
-      phone = importPhone(pcRows, month) || null;                         // one batch: global oldest-to-newest order, one summary
+      phone = importPhone(pcRows, month, {folder:true}) || null;          // one batch: global oldest-to-newest order, one summary
     }
     // ServiceNow -> load ready for reconcile
     const sn = await impReadDir('ServiceNow', month);
@@ -3331,7 +3354,9 @@ function impLoadSummaryRender(res){
 $('btnImpAutoload') && ($('btnImpAutoload').onclick=()=>impAutoload($('impMonthSel').value));
 impPopulateMonths();   // the Data folder itself is restored at the end of the script (dfRestore), after CC_KEY is declared
 function ensureMonth(label){ if(!state.months[label]) state.months[label]={label, startedAt:new Date().toISOString(), counts:{}}; return state.months[label]; }
-function importPhone(objs, targetMonth){
+function importPhone(objs, targetMonth, how){
+  // how.folder (v1.28.1): objs are ALL the scanner rows of the month folders, so each box arrives as the sum of its files
+  const folder = !!(how && how.folder);
   if (!objs.length) return toast('Empty file', true);
   const head = Object.keys(objs[0]).map(h=>h.toLowerCase());
   const key = n => Object.keys(objs[0])[head.indexOf(n)];
@@ -3365,7 +3390,7 @@ function importPhone(objs, targetMonth){
     if (!incoming.has(boxId)) incoming.set(boxId, {loc:'', closedAt:'', special:false, disposal:false, maxAt:'', serials:[], seen:new Set()});
     const g = incoming.get(boxId);
     if (loc) g.loc = loc;
-    if (closedAt) g.closedAt = closedAt;
+    if (closedAt && (Date.parse(closedAt) || 0) >= (Date.parse(g.closedAt) || 0)) g.closedAt = closedAt;   // the latest closing time, whatever the order of the files
     if (special) g.special = true;
     if (String(at) > g.maxAt) g.maxAt = String(at);
     const nv = norm(value);
@@ -3376,9 +3401,12 @@ function importPhone(objs, targetMonth){
     if (!g.seen.has(nv)){ g.seen.add(nv); g.serials.push(Object.assign({value, type, at}, extra)); }
   }
 
+  // the moment a box was last touched: its latest closing time or its latest scan, whichever is later
+  // (a box closed, then scanned again in a new file that was not closed, counts from the new scans)
+  const tsOf = g => { const c = g.closedAt, m = g.maxAt; return (c && m) ? ((Date.parse(m) || 0) > (Date.parse(c) || 0) ? m : c) : (c || m || new Date().toISOString()); };
   // process boxes oldest count first, so the newest snapshot always has the last word
   const ordered = [...incoming.entries()]
-    .map(([id, g]) => [id, g, g.closedAt || g.maxAt || new Date().toISOString()])
+    .map(([id, g]) => [id, g, tsOf(g)])
     .sort((a, b) => (Date.parse(a[2]) || 0) - (Date.parse(b[2]) || 0));
   let keptElsewhere = 0;
   for (const [boxId, g] of ordered){
@@ -3395,14 +3423,26 @@ function importPhone(objs, targetMonth){
     // disposal is objective (the scanner captured full labels for this box) -> applied, can be removed in the drawer
     if (g.disposal && !b.disposal){ b.disposal = true; disposalBoxes++; }
 
-    const ts = g.closedAt || g.maxAt || new Date().toISOString();
+    const ts = tsOf(g);
     const existing = cur[boxId];
     const existingTs = existing && existing.countedAt;
     const tsNum = Date.parse(ts) || 0;
     const exNum = existingTs ? (Date.parse(existingTs) || 0) : -1;
 
-    // newest complete count wins; an older or duplicate re-export of the same box is ignored
-    if (existing && existing.serials && existing.serials.length && exNum >= 0 && tsNum <= exNum){
+    const older = !!(existing && existing.serials && existing.serials.length && exNum >= 0 && tsNum <= exNum);
+    // what the files of this box hold, as one short text: number of devices + a hash of their sorted values
+    const sig = folder ? g.serials.length + ':' + shHash(g.serials.map(x => norm(x.value)).sort().join(',')) : '';
+    if (folder && existing && existing.serials && existing.serials.length){
+      // read from the folders: the box is read again when its files changed since the last time (a file added, replaced or
+      // removed), whatever the dates say; when they did not change it is left alone, which keeps what was moved or removed by hand
+      if (existing.src === sig){ boxesSkippedOlder++; continue; }
+      if (existing.src === undefined && older){
+        // counted before v1.28.1: read again only if the files hold a device that is counted nowhere in this month
+        const have = new Set(); for (const id in cur) for (const x of cur[id].serials) have.add(norm(x.value));
+        if (g.serials.every(x => have.has(norm(x.value)))){ existing.src = sig; boxesSkippedOlder++; continue; }
+      }
+    } else if (older){
+      // one file imported by hand: newest complete count wins; an older or duplicate re-export of the same box is ignored
       boxesSkippedOlder++;
       continue;
     }
@@ -3428,7 +3468,7 @@ function importPhone(objs, targetMonth){
     }
 
     if (existing && existing.serials && existing.serials.length) boxesReplaced++;
-    if (keep.length) cur[boxId] = {serials: keep, countedAt: ts};   // replace the whole snapshot; drops any carry-over
+    if (keep.length) cur[boxId] = folder ? {serials: keep, countedAt: ts, src: sig} : {serials: keep, countedAt: ts};   // replace the whole snapshot; drops any carry-over
     else delete cur[boxId];
     added += keep.length;
   }
@@ -5327,6 +5367,9 @@ async function afClassify(file){
     const dN = low.includes('disposal') ? objs.filter(r => yes(r[col('disposal')])).length : 0;
     const months = low.includes('scanned_at') ? [...new Set(objs.map(r => String(r[col('scanned_at')] || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort() : [];
     it.kind = 'scan'; it.auto = (dN && dN === n) ? 'Disposal' : 'PhysicalCount';
+    it.vals = [...new Set(objs.map(r => norm(String(r[col('value')] || '').trim().toUpperCase())).filter(Boolean))];
+    const last = low.includes('scanned_at') ? objs.map(r => Date.parse(r[col('scanned_at')]) || 0).reduce((x, y) => Math.max(x, y), 0) : 0;
+    if (last){ const d = new Date(last), p2 = v => String(v).padStart(2, '0'); it.last = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
     it.what = 'Scanner file, ' + (dN === n && dN ? 'disposal mode' : dN ? 'count and disposal boxes' : 'count mode') + ': ' + n + ' device' + (n === 1 ? '' : 's') + ' in ' + (boxes.length === 1 ? 'box ' + boxes[0] : boxes.length + ' boxes (' + boxes.slice(0, 3).join(', ') + (boxes.length > 3 ? ', …' : '') + ')');
     if (dN && dN !== n) it.warn = 'Boxes in both modes: saved under Count, the disposal boxes keep their mark.';
     if (months.length && !months.includes(afMonth)) it.warn = (it.warn ? it.warn + ' ' : '') + 'Scanned in ' + months.join(', ') + ': it will be saved and counted in ' + afMonth + '.';
@@ -5406,13 +5449,17 @@ function afRender(){
   p.style.display = afItems.length || afBusy ? '' : 'none';
   if (!afItems.length && !afBusy) return;
   afPlan();
+  // how many devices of each scanner file are not in the count of the month yet
+  const counted = new Set(); { const c = countsOf(afMonth || state.current); for (const id in c) for (const x of c[id].serials) counted.add(norm(x.value)); }
+  let waiting = 0;
+  afItems.forEach(it => { it.newN = it.vals ? it.vals.filter(v => !counted.has(v)).length : 0; if (it.newN && !it.saveAs && (it.dup || it.dupOf)) waiting += it.newN; });
   const nSave = afItems.filter(it => it.saveAs).length, nDup = afItems.filter(it => !it.dest && (it.dup || it.dupOf)).length;
   $('afTitle').textContent = afDone ? 'Add files: done' : 'Add files';
   $('afSub').textContent = afBusy && !afItems.length ? 'Reading the files and checking what is already in the folder…'
     : afDone ? '' : 'Folders of ' + afMonth + ' (the current month), in ' + dfRootName() + '. The page saves a copy; your file stays where it is.';
   $('afList').innerHTML = !afItems.length ? '' : '<table class="aftable"><thead><tr><th>File</th><th>What it is</th><th>' + (afDone ? 'Folder' : 'Goes to') + '</th><th>' + (afDone ? 'Result' : 'Status') + '</th></tr></thead><tbody>' +
     afItems.map((it, i) => '<tr><td class="fn">' + esc(it.name) + '<small>' + afSize(it.size) + '</small></td>' +
-      '<td>' + esc(it.what) + ((it.warn && (it.dest || afDone && it.savedTo)) ? '<span class="afnote">' + esc(it.warn) + '</span>' : '') + '</td>' +
+      '<td>' + esc(it.what) + (it.vals ? '<span class="afmuted">' + (it.last ? 'Last scan ' + esc(it.last) + ' · ' : '') + (it.newN ? '<b>' + it.newN + ' of ' + it.vals.length + ' not in the count of ' + esc(afMonth) + ' yet</b>' : 'all ' + it.vals.length + ' already in the count of ' + esc(afMonth)) + '</span>' : '') + ((it.warn && (it.dest || afDone && it.savedTo)) ? '<span class="afnote">' + esc(it.warn) + '</span>' : '') + '</td>' +
       '<td>' + (afDone ? (it.savedTo ? esc(it.savedTo) : '') : (it.kind === 'error' || it.kind === 'report' || !/\.(csv|xlsx|xls)$/i.test(it.name)) ? '' : '<select data-af="' + i + '" aria-label="Where ' + esc(it.name) + ' goes"' + (afBusy ? ' disabled' : '') + '>' + afOptions(it) + '</select>') + '</td>' +
       '<td>' + afStatus(it) + '</td></tr>').join('') + '</tbody></table>';
   $('btnAfSave').style.display = afDone ? 'none' : '';
@@ -5420,7 +5467,10 @@ function afRender(){
   $('btnAfSave').disabled = afBusy || !nSave;
   $('btnAfMore').disabled = afBusy;
   $('btnAfCancel').textContent = afDone ? 'Close' : 'Cancel';
-  $('afNote').textContent = afDone ? '' : nDup ? nDup + ' duplicate' + (nDup === 1 ? '' : 's') + ' left out' : '';
+  const offerRead = !afBusy && !nSave && waiting > 0;          // the files are saved already, their devices are not counted: the folders need reading
+  $('btnAfRead').style.display = offerRead ? '' : 'none';
+  $('afNote').textContent = afDone && !offerRead ? '' : offerRead ? waiting + ' device' + (waiting === 1 ? '' : 's') + ' of files already saved ' + (waiting === 1 ? 'is' : 'are') + ' not in the count yet.'
+    : nDup ? nDup + ' duplicate' + (nDup === 1 ? '' : 's') + ' left out' : '';
 }
 // files handed over (button or drop)
 async function afAdd(fileList){
@@ -5477,6 +5527,14 @@ $('btnDfAdd').onclick = $('sideAdd').onclick = $('btnAfMore').onclick = () => {
 };
 $('afInput').onchange = () => afAdd($('afInput').files);
 $('btnAfSave').onclick = afSave;
+$('btnAfRead').onclick = async () => {
+  if (afBusy) return;
+  afBusy = true; afRender();
+  let res = null; try{ res = await impAutoload(afMonth || state.current); }catch(e){}
+  afBusy = false; afRender();
+  const left = afItems.reduce((n, it) => n + ((it.dup || it.dupOf) ? (it.newN || 0) : 0), 0);
+  if (res) toast(left ? 'Folders read: ' + left + ' device' + (left === 1 ? ' is' : 's are') + ' still not in the count. Open Import scans to see why (a newer count in another box keeps a device there)' : 'Folders read: every device of these files is in the count now', !!left, 8000);
+};
 $('btnAfCancel').onclick = () => { if (afBusy) return; afItems = []; afDone = false; afRender(); };
 $('afList').addEventListener('change', e => {
   const i = e.target && e.target.dataset ? e.target.dataset.af : undefined; if (i === undefined || afBusy) return;
