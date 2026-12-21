@@ -19,7 +19,7 @@ The Manager is meant to be downloaded and opened locally in Chrome or Edge (its 
 
 ## Versions
 
-- Inventory Manager **v1.28.2**
+- Inventory Manager **v1.28.3**
 - Label Scanner **v1.3.2** and trial **v2.1.1**
 
 Each file carries its own changelog in the comment at the top of the source.

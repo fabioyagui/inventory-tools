@@ -2,13 +2,20 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.28.2
+  APP VERSION: 1.28.3
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.28.3 (2026-12-21) - FIX (came in with v1.28.2): a scanner file moved into the Disposal folder
+                        of the month no longer marked its box as a disposal box at the next
+                        Refresh. The file holds the same devices as before, so the box is not
+                        read again, and v1.28.2 had moved the disposal mark behind that check.
+                        The mark is now applied to the box whether or not its count is read
+                        again. It still only turns on, never off, and a count older than the
+                        last closing of the box still cannot set it.
   v1.28.2 (2026-12-21) - Folder imports still combine continuations by default. Choose latest
                         complete counts per month for recounts. Manual imports keep only the
                         latest count per box. Older counts cannot undo newer registry updates.
@@ -843,7 +850,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.28.2</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.28.3</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -1576,7 +1583,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.28.2';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.28.3';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -3463,6 +3470,11 @@ function importPhone(objs, targetMonth, how){
     const exNum = existingTs ? (Date.parse(existingTs) || 0) : -1;
 
     const older = !!(existing && existing.serials && existing.serials.length && exNum >= 0 && tsNum <= exNum);
+    // v1.28.3: the disposal mark of a folder read does not wait for the count to be read again. A scanner file moved into
+    // Disposal/<month> holds the same devices as before, so its box is skipped just below; the mark still has to reach the
+    // box. It only ever turns on, and a count older than the last closing of the box cannot set it (as for the rest of the registry).
+    { const rb = state.registry[boxId];
+      if (folder && g.disposal && rb && !rb.disposal && tsNum >= (Date.parse(rb.closedAt) || 0)){ rb.disposal = true; disposalBoxes++; } }
     // what the files of this box hold, as one short text: number of devices + a hash of their sorted values
     const sig = folder ? (combine ? '' : 'latest:') + g.serials.length + ':' + shHash(g.serials.map(x => norm(x.value)).sort().join(',')) : '';
     if (folder && existing && existing.serials && existing.serials.length){

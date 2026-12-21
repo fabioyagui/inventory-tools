@@ -241,3 +241,25 @@ test('folder refresh combines continuations by default, preserves manual removal
   await refresh();
   assert.deepEqual(ids(), ['A', 'B', 'C', 'D']);
 });
+
+test('a scanner file moved to the Disposal folder marks its box even though its devices did not change', async () => {
+  const { ctx, state, month } = manager();
+  const app = scanner(pages[0]);
+  const file = csv(app, 10, ['A', 'B']);                       // scanned in count mode: no disposal mark in the file
+  const where = { PhysicalCount: [file], Disposal: [] };
+  ctx.impReadDir = async folder => ({ files: await Promise.all((where[folder] || []).map(async f => ({ objs: await ctx.readAnyP(f) }))) });
+  const refresh = () => ctx.impAutoload(state.current);
+  await refresh();
+  assert.ok(!state.registry.BOX.disposal);
+  where.Disposal.push(where.PhysicalCount.pop());              // the user moves the file; its content is the same
+  await refresh();
+  assert.equal(state.registry.BOX.disposal, true);
+  assert.deepEqual(Array.from(month.counts.BOX.serials, s => s.value).sort(), ['A', 'B']);
+  // a count older than the last closing of the box still cannot set the mark
+  const other = manager();
+  other.state.registry.BOX = { closedAt: '2026-12-18T12:00:00Z', location: 'NEW' };
+  other.month.counts.BOX = { serials: [{ value: 'A' }, { value: 'B' }], countedAt: '2026-12-18T12:00:00Z' };
+  other.ctx.impReadDir = async folder => ({ files: folder === 'Disposal' ? [{ objs: await other.ctx.readAnyP(file) }] : [] });
+  await other.ctx.impAutoload(other.state.current);
+  assert.ok(!other.state.registry.BOX.disposal);
+});
