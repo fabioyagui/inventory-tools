@@ -19,8 +19,8 @@ The Manager is meant to be downloaded and opened locally in Chrome or Edge (its 
 
 ## Versions
 
-- Inventory Manager **v1.28.1**
-- Label Scanner **v1.3.1**
+- Inventory Manager **v1.28.2**
+- Label Scanner **v1.3.2** and trial **v2.1.1**
 
 Each file carries its own changelog in the comment at the top of the source.
 
@@ -66,5 +66,9 @@ When the Manager is opened from disk (downloaded file), `Data` lives next to the
 
 ## Notes
 
+- Folder refreshes **combine continued scans** by default, including numbered copies. For full recounts, choose **Use latest complete count only** in Import scans and auto-load the month. This setting is saved per month and applies to every box in it. Keep the original CSVs.
+- Manual imports use only the latest complete count per box. For partial counts use the folder in combined mode.
+- Open one scanner tab at a time. If another tab changes a box, reload before scanning again.
+- Run the regression tests with `node --test tests/inventory.test.js` (Node 22+).
 - All data stays in the browser that created it. Export a JSON backup regularly (Backup tab).
 - Label patterns for Lenovo and Apple are a first version; HP patterns are validated on real labels.

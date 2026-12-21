@@ -2,13 +2,16 @@
 <!--
 ==================================================================================
   INVENTORY MANAGER — APAC platform (boxes, assets, reconciliation, chargeback)
-  APP VERSION: 1.28.1
+  APP VERSION: 1.28.2
   Keep this changelog in sync: on every change, bump APP_VERSION (in the script
   below) to match the newest entry here, and add a line describing what changed.
   Versioning: MAJOR.MINOR.PATCH — PATCH = fixes, MINOR = new features, MAJOR = big
   architectural shifts.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.28.2 (2026-12-21) - Folder imports still combine continuations by default. Choose latest
+                        complete counts per month for recounts. Manual imports keep only the
+                        latest count per box. Older counts cannot undo newer registry updates.
   v1.28.1 (2026-12-21) - FIX: new scans of a box that was already counted were ignored. When a
                         box has several scanner files in the month folder (the scanner names a
                         continued box "BOX(1)", "BOX(2)": same box, new scans), Refresh adds
@@ -840,7 +843,7 @@
 <body>
 <div class="shell">
 <aside class="side">
-  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.28.1</span></div>
+  <div class="brand">Inventory Manager <span id="appVersion" class="ver">v1.28.2</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="active" data-tab="months"><span class="nl">Overview</span><span class="nc" id="navMonth" title="Current month"></span></button>
     <div class="navgrp">Monthly count</div>
@@ -1099,15 +1102,21 @@
         <div class="row">
           <label class="f">Month</label>
           <select id="impMonthSel"></select>
+          <label class="f" for="impCounts">Files for the same box</label>
+          <select id="impCounts">
+            <option value="combine">Combine continued scans</option>
+            <option value="latest">Use latest complete count only</option>
+          </select>
           <button class="btn" id="btnImpAutoload">Auto-load month</button>
         </div>
       </div>
+      <p class="hint">This setting applies to all folder refreshes for the selected month. Use latest only if each file contains the entire box.</p>
       <div class="summary" id="impLoadSummary"></div>
     </div>
 
     <div class="card">
       <h2>Import iPhone scans</h2>
-      <p class="hint">CSVs exported by the phone scanner, one per box (<code>inventory-…csv</code> or <code>disposal-…csv</code>). Several files can be chosen at once. Items land in the <b>current month</b>; unknown boxes are auto-created in the registry.</p>
+      <p class="hint">CSVs exported by the phone scanner, one per box (<code>inventory-…csv</code> or <code>disposal-…csv</code>). Manual import uses the latest complete count per box. For continued scans, use the folder above. Items land in the <b>current month</b>; unknown boxes are auto-created in the registry.</p>
       <div class="dropzone" id="dzPhone"><b>Choose files</b> or drag the scanner CSVs here</div>
       <input type="file" id="filePhone" accept=".csv,text/csv" multiple hidden>
       <div class="summary" id="importSummary"></div>
@@ -1567,7 +1576,7 @@
 <div id="printDisposal"></div>
 <script>
 /* ================= state v2 ================= */
-const APP_VERSION = '1.28.1';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.28.2';   // keep in sync with the CHANGELOG comment at the top of this file
 const KEY = 'inv-manager-v1';
 (function(){ try{ const el=document.getElementById('appVersion'); if(el) el.textContent='v'+APP_VERSION; }catch(e){} })();
 let state = load();
@@ -3154,6 +3163,8 @@ function readAnyP(file){   // promise flavour of readAny, for batches
     }
   });
 }
+// Preserve source boundaries without adding a CSV column.
+const scanSource = Symbol('scanner file');
 // several scanner CSVs (one per box) imported as ONE batch, so "newest count wins" works across the files
 async function importPhoneFiles(files, month){
   const rows = [], skipped = []; let used = 0;
@@ -3162,7 +3173,7 @@ async function importPhoneFiles(files, month){
     try{ objs = await readAnyP(f); }catch(e){ skipped.push(f.name + ' (' + e.message + ')'); continue; }
     const head = (objs[0] ? Object.keys(objs[0]) : []).map(x => x.trim().toLowerCase());
     if (!(head.includes('box_id') && head.includes('value'))){ skipped.push(f.name + ' (not a scanner CSV)'); continue; }
-    for (const r of objs){ const o = {}; for (const k in r) o[k.trim().toLowerCase()] = r[k]; rows.push(o); }
+    for (const r of objs){ const o = {}; for (const k in r) o[k.trim().toLowerCase()] = r[k]; o[scanSource] = f; rows.push(o); }
     used++;
   }
   let phone = null;
@@ -3192,11 +3203,26 @@ function impMonths(){
   set.add(thisMonthLabel());
   return [...set].sort().reverse();
 }
+function syncCountMode(){
+  const month = state.months[$('impMonthSel').value];
+  $('impCounts').value = month && month.latestCountOnly ? 'latest' : 'combine';
+}
+$('impMonthSel').onchange = syncCountMode;
+$('impCounts').onchange = () => {
+  const label = $('impMonthSel').value;
+  if (!label) return;
+  const latest = $('impCounts').value === 'latest';
+  if (latest && !confirm('Use only the latest file per box for ' + label + '? The next folder refresh can remove devices from earlier files.')) return syncCountMode();
+  ensureMonth(label).latestCountOnly = latest;
+  save();
+  toast('Count mode saved for ' + label + '. Auto-load the month to apply.');
+};
 function impPopulateMonths(){
   const sel=$('impMonthSel'); if(!sel) return;
   const months=impMonths(); const keep=sel.value;
   sel.innerHTML = months.map(m=>'<option value="'+m+'">'+m+(m===state.current?' (current)':'')+'</option>').join('');
   sel.value = (keep && months.includes(keep)) ? keep : (state.current||months[0]||'');
+  syncCountMode();
 }
 // one table out of one file. Scanner CSVs are parsed as plain text so every value stays exactly as scanned
 // (a spreadsheet parser turns "15-OCT-27" into a date and long numeric codes into numbers).
@@ -3238,7 +3264,7 @@ async function impAutoload(month){
     const dp = await impReadDir('Disposal', month);
     const isScannerCsv = f => { const h=(f.objs[0]?Object.keys(f.objs[0]):[]).map(x=>x.trim().toLowerCase()); return h.includes('box_id') && h.includes('value'); };
     const pcRows=[]; let fromCount=0, fromDisposal=0;
-    const take = (f, asDisposal) => { for (const r of f.objs){ const o={}; for (const k in r) o[k.trim().toLowerCase()]=r[k]; if (asDisposal) o.disposal = 'true'; pcRows.push(o); } };
+    const take = (f, asDisposal) => { for (const r of f.objs){ const o={}; for (const k in r) o[k.trim().toLowerCase()]=r[k]; if (asDisposal) o.disposal = 'true'; o[scanSource] = f; pcRows.push(o); } };
     for (const f of pc.files) if (isScannerCsv(f)){ take(f); fromCount++; }
     for (const f of dp.files) if (isScannerCsv(f)){ take(f, true); fromDisposal++; }   // a scanner CSV kept in Disposal/ is a disposal box, whatever mode it was scanned in
     const pcImported = fromCount + fromDisposal;
@@ -3262,7 +3288,7 @@ async function impAutoload(month){
 
     const res = {month, pc, dp, sn, pcImported, fromCount, fromDisposal, phone, snLoaded, snName, dpRows, dpName,
                  errors: [].concat(pc.errors||[], dp.errors||[], sn.errors||[])};
-    save(); renderAll(); impPopulateMonths(); $('impMonthSel').value=month;
+    save(); renderAll(); impPopulateMonths(); $('impMonthSel').value=month; syncCountMode();
     impLoadSummaryRender(res);
     const nothing = !pcImported && !snLoaded && !dpRows;
     toast(nothing ? 'Nothing found for '+month+': open the Folder map (bar at the top) to see what is missing'
@@ -3355,7 +3381,7 @@ $('btnImpAutoload') && ($('btnImpAutoload').onclick=()=>impAutoload($('impMonthS
 impPopulateMonths();   // the Data folder itself is restored at the end of the script (dfRestore), after CC_KEY is declared
 function ensureMonth(label){ if(!state.months[label]) state.months[label]={label, startedAt:new Date().toISOString(), counts:{}}; return state.months[label]; }
 function importPhone(objs, targetMonth, how){
-  // how.folder (v1.28.1): objs are ALL the scanner rows of the month folders, so each box arrives as the sum of its files
+  // Folder reads include all scanner files for the selected month.
   const folder = !!(how && how.folder);
   if (!objs.length) return toast('Empty file', true);
   const head = Object.keys(objs[0]).map(h=>h.toLowerCase());
@@ -3374,25 +3400,28 @@ function importPhone(objs, targetMonth, how){
   let newBoxes=0, added=0, moved=0, boxesReplaced=0, boxesSkippedOlder=0, proposedSpecial=0;
   const movedList = [];
 
-  // Each scanner CSV is a COMPLETE snapshot of the box, so group incoming rows per box and
-  // let the newest snapshot win. Dedup within the file by serial.
-  const incoming = new Map();
+  // Keep counts separate until the import mode is known. Deduplicate within each count.
+  const snapshots = new Map(), fileIds = new Map();
   for (const r of objs){
     const boxId = String(r[kBox]||'').trim().toUpperCase();
     const value = String(r[kVal]||'').trim().toUpperCase();
     if (!boxId || !value) continue;
     const loc = kLoc ? String(r[kLoc]||'').trim().toUpperCase() : '';
     const type = kType ? String(r[kType]||'serial') : 'serial';
-    const at = kAt && r[kAt] ? String(r[kAt]) : new Date().toISOString();
+    const at = kAt && r[kAt] ? String(r[kAt]) : '';
     const closedAt = kClosed ? String(r[kClosed]||'').trim() : '';
     let special = false;
     if (kSpecial){ const sv=String(r[kSpecial]||'').trim().toLowerCase(); special = sv==='true'||sv==='1'||sv==='yes'||sv==='y'; }
-    if (!incoming.has(boxId)) incoming.set(boxId, {loc:'', closedAt:'', special:false, disposal:false, maxAt:'', serials:[], seen:new Set()});
-    const g = incoming.get(boxId);
+    if (!snapshots.has(boxId)) snapshots.set(boxId, new Map());
+    const counts = snapshots.get(boxId);
+    const file = r[scanSource];
+    if (!fileIds.has(file)) fileIds.set(file, fileIds.size);
+    const key = fileIds.get(file) + '|' + closedAt;
+    if (!counts.has(key)) counts.set(key, {loc:'', closedAt, special:false, disposal:false, maxAt:'', serials:[], seen:new Set()});
+    const g = counts.get(key);
     if (loc) g.loc = loc;
-    if (closedAt && (Date.parse(closedAt) || 0) >= (Date.parse(g.closedAt) || 0)) g.closedAt = closedAt;   // the latest closing time, whatever the order of the files
     if (special) g.special = true;
-    if (String(at) > g.maxAt) g.maxAt = String(at);
+    if (at && (Date.parse(at) || 0) > (Date.parse(g.maxAt) || 0)) g.maxAt = at;
     const nv = norm(value);
     if (kDisp && truthy(r[kDisp])) g.disposal = true;
     const extra = {};
@@ -3401,28 +3430,32 @@ function importPhone(objs, targetMonth, how){
     if (!g.seen.has(nv)){ g.seen.add(nv); g.serials.push(Object.assign({value, type, at}, extra)); }
   }
 
-  // the moment a box was last touched: its latest closing time or its latest scan, whichever is later
-  // (a box closed, then scanned again in a new file that was not closed, counts from the new scans)
-  const tsOf = g => { const c = g.closedAt, m = g.maxAt; return (c && m) ? ((Date.parse(m) || 0) > (Date.parse(c) || 0) ? m : c) : (c || m || new Date().toISOString()); };
+  // Choose complete recounts or continuations before resolving moves between boxes.
+  const incoming = new Map();
+  const tsOf = g => (Date.parse(g.maxAt) || 0) > (Date.parse(g.closedAt) || 0) ? g.maxAt : (g.closedAt || g.maxAt);
+  const timeOf = g => Date.parse(tsOf(g)) || 0;
+  const combine = folder && !ensureMonth(month).latestCountOnly;
+  for (const [id, counts] of snapshots){
+    const [newest, ...others] = [...counts.values()].sort((a,b) => timeOf(b) - timeOf(a));
+    if (combine){
+      // Continued scans: retain each serial once, taking its details and the location from the latest file first.
+      for (const other of others){
+        if (!newest.loc) newest.loc = other.loc;
+        if ((Date.parse(other.closedAt) || 0) > (Date.parse(newest.closedAt) || 0)) newest.closedAt = other.closedAt;
+        if (other.disposal) newest.disposal = true;
+        if (other.special) newest.special = true;
+        for (const scan of other.serials){
+          const value = norm(scan.value);
+          if (!newest.seen.has(value)){ newest.seen.add(value); newest.serials.push(scan); }
+        }
+      }
+    } else boxesSkippedOlder += others.length;
+    incoming.set(id, newest);
+  }
   // process boxes oldest count first, so the newest snapshot always has the last word
-  const ordered = [...incoming.entries()]
-    .map(([id, g]) => [id, g, tsOf(g)])
-    .sort((a, b) => (Date.parse(a[2]) || 0) - (Date.parse(b[2]) || 0));
+  const ordered = [...incoming.entries()].sort((a, b) => timeOf(a[1]) - timeOf(b[1]));
   let keptElsewhere = 0;
   for (const [boxId, g] of ordered){
-    if (!state.registry[boxId]){
-      state.registry[boxId] = {id:boxId, location:g.loc, status:'new', createdAt:new Date().toISOString()};
-      newBoxes++;
-    }
-    const b = state.registry[boxId];
-    if (g.loc) b.location = g.loc;
-    if (g.closedAt){ b.status = 'sealed'; b.closedAt = g.closedAt; }
-    else if (b.status === 'new') b.status = 'counted';
-    // special storage stays a PROPOSAL, never auto-applied and never auto-cleared
-    if (g.special && !b.snExempt && !b.snExemptProposed){ b.snExemptProposed = true; proposedSpecial++; }
-    // disposal is objective (the scanner captured full labels for this box) -> applied, can be removed in the drawer
-    if (g.disposal && !b.disposal){ b.disposal = true; disposalBoxes++; }
-
     const ts = tsOf(g);
     const existing = cur[boxId];
     const existingTs = existing && existing.countedAt;
@@ -3431,12 +3464,13 @@ function importPhone(objs, targetMonth, how){
 
     const older = !!(existing && existing.serials && existing.serials.length && exNum >= 0 && tsNum <= exNum);
     // what the files of this box hold, as one short text: number of devices + a hash of their sorted values
-    const sig = folder ? g.serials.length + ':' + shHash(g.serials.map(x => norm(x.value)).sort().join(',')) : '';
+    const sig = folder ? (combine ? '' : 'latest:') + g.serials.length + ':' + shHash(g.serials.map(x => norm(x.value)).sort().join(',')) : '';
     if (folder && existing && existing.serials && existing.serials.length){
       // read from the folders: the box is read again when its files changed since the last time (a file added, replaced or
       // removed), whatever the dates say; when they did not change it is left alone, which keeps what was moved or removed by hand
       if (existing.src === sig){ boxesSkippedOlder++; continue; }
-      if (existing.src === undefined && older){
+      if (!combine && tsNum < exNum){ boxesSkippedOlder++; continue; }
+      if (combine && existing.src === undefined && older){
         // counted before v1.28.1: read again only if the files hold a device that is counted nowhere in this month
         const have = new Set(); for (const id in cur) for (const x of cur[id].serials) have.add(norm(x.value));
         if (g.serials.every(x => have.has(norm(x.value)))){ existing.src = sig; boxesSkippedOlder++; continue; }
@@ -3445,6 +3479,22 @@ function importPhone(objs, targetMonth, how){
       // one file imported by hand: newest complete count wins; an older or duplicate re-export of the same box is ignored
       boxesSkippedOlder++;
       continue;
+    }
+
+    if (!state.registry[boxId]){
+      state.registry[boxId] = {id:boxId, location:g.loc, status:'new', createdAt:new Date().toISOString()};
+      newBoxes++;
+    }
+    const b = state.registry[boxId];
+    // Historical imports update their month but cannot roll back the shared box registry.
+    if (tsNum >= (Date.parse(b.closedAt) || 0)){
+      if (g.loc) b.location = g.loc;
+      if (g.closedAt && (Date.parse(g.closedAt) || 0) >= (Date.parse(b.closedAt) || 0)){ b.status = 'sealed'; b.closedAt = g.closedAt; }
+      else if (b.status === 'new') b.status = 'counted';
+      // special storage stays a PROPOSAL, never auto-applied and never auto-cleared
+      if (g.special && !b.snExempt && !b.snExemptProposed){ b.snExemptProposed = true; proposedSpecial++; }
+      // disposal is objective (the scanner captured full labels for this box) -> applied, can be removed in the drawer
+      if (g.disposal && !b.disposal){ b.disposal = true; disposalBoxes++; }
     }
 
     // a serial found in two boxes belongs to the box with the NEWER count (device physically moved).

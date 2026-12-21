@@ -2,7 +2,7 @@
 <!--
 ==================================================================================
   LABEL SCANNER - box counting (iPhone / iPad, HTTPS-hosted)
-  APP VERSION: 1.3.1
+  APP VERSION: 1.3.2
   Pairs with: Inventory Manager (APAC) v1.15.0+ (v1.14.x still reads the files). CSV contract:
   box_id, location, type, value, scanned_at, box_closed_at, special_storage,
   disposal, brand, asset_tag, part_number, warranty, scanned_by   (extra columns: v1.1.0+)
@@ -10,6 +10,7 @@
   below) and add a line here. MAJOR.MINOR.PATCH.
   ----------------------------------------------------------------------------------
   CHANGELOG
+  v1.3.2 (2026-12-21) - Protect against stale tabs and confirm scans only after saving.
   v1.3.1 (2026-11-25) - Disposal: serial AND asset tag are both mandatory. The pair is what
                         is verified against ServiceNow later, so a record can no longer be
                         saved with only one of them: "Save now" stays disabled until both
@@ -318,10 +319,15 @@
   </div>
 </div>
 
+<dialog id="storageWarning" oncancel="event.preventDefault()" style="max-width:min(85vw,24rem);border:0;border-radius:16px;padding:20px">
+  <strong>Scanner paused</strong>
+  <p></p>
+  <button class="btn primary" onclick="location.reload()">Reload</button>
+</dialog>
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = '1.3.1';   // keep in sync with the CHANGELOG comment at the top of this file
+const APP_VERSION = '1.3.2';   // keep in sync with the CHANGELOG comment at the top of this file
 
 /* ---------- classification (shared by normal and disposal modes) ---------- */
 // Ported from the Tech Refresh scanner label core (validated on real HP and Lenovo labels):
@@ -385,12 +391,77 @@ const missingFields = (r, brand) => (DSP_REQUIRED[brand] || DSP_REQUIRED.HP).fil
 
 /* ---------- persistent state ---------- */
 const KEY = 'inv-scanner-v1';
-let state = load();
-function load(){
-  try{ return JSON.parse(localStorage.getItem(KEY)) || {active:null, boxes:[]}; }
-  catch(e){ return {active:null, boxes:[]}; }
+// Both scanner pages share one record. Keep the last durable snapshot for rollback and stale-tab checks.
+let savedText = null, writable = false, releaseLock, lockGeneration = 0;
+const emptyState = () => ({active:null, boxes:[]});
+let state = emptyState();
+function blockWrites(message){
+  writable = false;
+  const dialog = document.getElementById('storageWarning');
+  dialog.querySelector('p').textContent = message;
+  if (!dialog.open) dialog.showModal();
 }
-function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
+function checkSnapshot(){
+  try{
+    if (localStorage.getItem(KEY) === savedText) return true;
+    blockWrites('Boxes changed in another tab. Reload before scanning. Any unfinished label must be scanned again.');
+  }catch(e){ blockWrites('Cannot read saved boxes. Allow browser storage and reload.'); }
+  return false;
+}
+function acquireWriter(){
+  const generation = ++lockGeneration;
+  if (!navigator.locks){
+    writable = checkSnapshot();
+    return;
+  }
+  navigator.locks.request(KEY, {ifAvailable:true}, lock => {
+    if (generation !== lockGeneration) return;
+    if (!lock) return blockWrites('Scanner is open in another tab. Close that tab and reload this page.');
+    if (!checkSnapshot()) return;
+    writable = true;
+    return new Promise(resolve => { releaseLock = resolve; });
+  }).catch(() => blockWrites('Cannot reserve storage for this scanner. Close other scanner tabs and reload.'));
+}
+function initStorage(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    const data = raw === null ? emptyState() : JSON.parse(raw);
+    if (!Array.isArray(data.boxes) || (data.active && !Array.isArray(data.active.scans))) throw Error();
+    savedText = raw;
+    state = data;
+  }catch(e){
+    blockWrites('Saved boxes cannot be read. Check browser storage before reloading. Do not clear site data.');
+    return;
+  }
+  window.addEventListener('storage', e => { if (e.key === KEY || e.key === null) checkSnapshot(); });
+  window.addEventListener('pagehide', () => {
+    lockGeneration++;
+    writable = false;
+    if (releaseLock) releaseLock();
+    releaseLock = null;
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) acquireWriter(); });
+  acquireWriter();
+}
+function save(){
+  if (writable && checkSnapshot()){
+    try{
+      const json = JSON.stringify(state);
+      localStorage.setItem(KEY, json);
+      savedText = json;
+      return true;
+    }catch(e){
+      const msg = 'Not saved. Check storage space, export saved boxes and retry.';
+      toast(msg, true);
+      setStatus(msg);
+    }
+  }else if (!writable){
+    toast('Not saved. Wait for storage access and retry.', true);
+  }
+  state = savedText === null ? emptyState() : JSON.parse(savedText);
+  return false;
+}
+initStorage();
 
 let target = 'serial';       // which barcode line we accept
 let brand = 'HP';            // disposal boxes: which label layout we read
@@ -445,7 +516,8 @@ $('btnStartBox').onclick = () => {
     startedAt: new Date().toISOString(),
     scans: []
   };
-  save(); render();
+  if (!save()) return;
+  render();
   rec = emptyRec();
   setStatus(defaultStatus());
   toast('Box ' + id + ' started' + (state.active.special ? ' · special storage' : '') + (state.active.disposal ? ' · DISPOSAL' : ''));
@@ -456,14 +528,15 @@ $('btnCloseBox').onclick = () => {
   if (!b) return;
   const pending = rec.serial || rec.asset || rec.part || rec.warranty;
   if (!confirm('Close box ' + b.id + ' with ' + b.scans.length + ' item(s)?' + (pending ? '\n\nThe label in progress is NOT saved and will be discarded.' : ''))) return;
-  rec = emptyRec();
   b.closedAt = new Date().toISOString();
   state.boxes.unshift(b);
   state.active = null;
+  if (!save()) return;
+  rec = emptyRec();
   $('inBoxId').value = ''; $('inLoc').value = $('inLoc').value; // keep location for next box on same shelf
   $('inSpecial').checked = false;                              // special never carries silently to the next box
   $('inDisposal').checked = false; $('opRow').style.display = 'none';   // nor does disposal
-  save(); render();
+  render();
   resumeCameraSoon();                                          // the confirm() dialog froze the stream on iOS — bring it back for the next box
   toast('Box closed');
 };
@@ -471,7 +544,8 @@ $('btnCloseBox').onclick = () => {
 $('btnSpecial').onclick = () => {
   if (!state.active) return;
   state.active.special = !state.active.special;
-  save(); render();
+  if (!save()) return;
+  render();
   toast('Special storage ' + (state.active.special ? 'on' : 'off'));
 };
 
@@ -482,7 +556,7 @@ function addManual(){
   v = v.split('|LOC:')[0].replace(/^LOC:/i,'').trim();   // strip box-QR payload if pasted by mistake
   if (!v) return;
   const c = classifyLabel(v);                            // same path as a camera scan: normalised, dedup, cross-box warn
-  captureAsset(c.kind === 'combined' ? c.serial : c.value, classify(v), c.manufacturer);
+  if (captureAsset(c.kind === 'combined' ? c.serial : c.value, classify(v), c.manufacturer) === false) return;
   $('inManual').value = '';
   $('inManual').focus();
 }
@@ -584,7 +658,7 @@ function defaultStatus(){
 function setStatus(t){ $('statusbar').textContent = t; }
 
 function onDecoded(text){
-  if (paused) return;
+  if (paused || !writable) return;
   text = text.trim();
 
   // A combined box label "ID|LOC:PLACE" always fills BOTH fields, whatever the id or
@@ -666,13 +740,13 @@ function captureAsset(value, type, maker){
     return;
   }
 
-  paused = true; // scanner keeps running (no ugly "paused" banner); we just skip decodes briefly
-  if (navigator.vibrate) navigator.vibrate(80);
-  beep();
-
   const at = new Date();
   b.scans.unshift({value, type, at: at.toISOString()});
-  save(); render();
+  if (!save()) return false;
+  render();
+  if (navigator.vibrate) navigator.vibrate(80);
+  beep();
+  paused = true;
   lastCaptured = {value, at: Date.now()};
 
   // a non-HP serial is counted like any other; the chip says which brand it is
@@ -739,9 +813,10 @@ function commitRec(){
   const dupOther = state.boxes.find(x => codeInBox(x, value) || (rec.asset && codeInBox(x, rec.asset)));
   b.scans.unshift({value, type: rec.serial ? 'serial' : 'asset', at: new Date().toISOString(), brand,
                    asset_tag: rec.asset, part_number: rec.part, warranty: rec.warranty, missing: miss});
+  if (!save()) return false;
   [rec.serial, rec.asset].filter(Boolean).forEach(c => recentCodes.set(c, Date.now()));
   rec = emptyRec();
-  save(); render();
+  render();
   if (navigator.vibrate) navigator.vibrate(80);
   beep();
   showChip('✓ ' + value + '  ·  #' + b.scans.length + (miss.length ? '  ⚠ no ' + miss.map(x => DSP_LABEL[x]).join(', ') : '') + (dupOther ? '  ⚠ also in ' + dupOther.id : ''), !!(miss.length || dupOther));
@@ -811,7 +886,8 @@ function render(){
   ).join('');
   document.querySelectorAll('#scanList .rm').forEach(btn => btn.onclick = () => {
     state.active.scans.splice(+btn.dataset.i, 1);
-    save(); render();
+    if (!save()) return;
+    render();
   });
 
   $('noBoxesMsg').style.display = state.boxes.length ? 'none' : 'block';
@@ -845,7 +921,9 @@ function render(){
     const x = state.boxes[+btn.dataset.del];
     const warn = (!x.exportedAt && x.scans.length) ? '\n\nThis box has NOT been exported yet: its scans will be lost.' : '';
     if (confirm('Delete box ' + x.id + ' and its ' + x.scans.length + ' scan(s)? This cannot be undone.' + warn)){
-      state.boxes.splice(+btn.dataset.del, 1); save(); render();
+      state.boxes.splice(+btn.dataset.del, 1);
+      if (!save()) return;
+      render();
     }
   });
   document.querySelectorAll('[data-reopen]').forEach(btn => btn.onclick = () => {
@@ -853,7 +931,9 @@ function render(){
     const x = state.boxes.splice(+btn.dataset.reopen, 1)[0];
     delete x.closedAt;
     delete x.exportedAt;                 // contents may change: it has to be exported again
-    state.active = x; save(); render();
+    state.active = x;
+    if (!save()) return;
+    render();
     setStatus(defaultStatus());
   });
   syncBoxSel();
@@ -988,7 +1068,7 @@ function renderSaveSheet(){
     const g = sheetGroups[+btn.dataset.shgroup];
     if (!g) return;
     const r = await shareGroup(g);            // called straight from the tap: iOS needs the user gesture
-    if (r === 'cancelled') return;
+    if (r === 'cancelled' || r === 'unsaved') return;
     g.done = true;
     if (sheetGroups.every(x => x.done)) closeSaveSheet(); else renderSaveSheet();
   });
@@ -1001,7 +1081,7 @@ $('shSkip').onchange = () => { try{ localStorage.setItem(GUIDE_KEY, $('shSkip').
 $('shClose').onclick = closeSaveSheet;
 $('saveSheet').addEventListener('click', e => { if (e.target === $('saveSheet')) closeSaveSheet(); });
 
-// shares (or downloads, on a desktop) the files of ONE destination folder; returns 'shared' | 'downloaded' | 'cancelled'
+// shares (or downloads, on a desktop) the files of ONE destination folder; returns 'shared' | 'downloaded' | 'cancelled' | 'unsaved'
 async function shareGroup(g){
   const files = g.boxes.map(b => new File([csvForBoxes([b])], boxFileName(b), {type:'text/csv'}));
   let result = 'downloaded';
@@ -1019,8 +1099,14 @@ async function shareGroup(g){
     }
   }
   const now = new Date().toISOString();
-  g.boxes.forEach(b => { b.exportedAt = now; selectedBoxes.delete(b.id + '|' + b.closedAt); });   // exported boxes leave the selection
-  save(); render();
+  g.boxes.forEach(b => { b.exportedAt = now; });
+  if (!save()){
+    closeSaveSheet();  // rollback replaced the box objects held by the sheet
+    toast('Export started, but its status could not be saved. Check the files.', true);
+    return 'unsaved';
+  }
+  g.boxes.forEach(b => selectedBoxes.delete(b.id + '|' + b.closedAt));
+  render();
   toast(result === 'shared' ? 'Belongs in ' + g.dest : files.length + ' file(s) downloaded: move to ' + g.dest);
   return result;
 }
